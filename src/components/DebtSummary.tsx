@@ -7,6 +7,7 @@ interface Props {
   groups: DebtGroup[]
   loading: boolean
   onSettled: () => void
+  currentUser?: string
 }
 
 function formatDate(dateStr: string) {
@@ -47,7 +48,6 @@ function DebtRow({ group, onSettled }: { group: DebtGroup; onSettled: () => void
             {group.total.toLocaleString('vi-VN')}đ
           </span>
 
-          {/* Info toggle */}
           <button
             type="button"
             onClick={() => setShowInfo(v => !v)}
@@ -58,7 +58,6 @@ function DebtRow({ group, onSettled }: { group: DebtGroup; onSettled: () => void
             <Info className="w-3.5 h-3.5" />
           </button>
 
-          {/* Pay button */}
           <button
             type="button"
             onClick={handlePay}
@@ -71,7 +70,6 @@ function DebtRow({ group, onSettled }: { group: DebtGroup; onSettled: () => void
         </div>
       </div>
 
-      {/* Breakdown */}
       {showInfo && (
         <div className="mx-3 mb-1 rounded-lg bg-slate-50 dark:bg-slate-700/50 border border-slate-100 dark:border-slate-700 overflow-hidden">
           {group.items.map((item, i) => (
@@ -94,8 +92,53 @@ function DebtRow({ group, onSettled }: { group: DebtGroup; onSettled: () => void
   )
 }
 
-export default function DebtSummary({ groups, loading, onSettled }: Props) {
+function MyDebtsView({ groups, currentUser, onSettled }: { groups: DebtGroup[]; currentUser: string; onSettled: () => void }) {
+  const iOwe = groups.filter(g => g.debtor === currentUser)
+  const owedToMe = groups.filter(g => g.creditor === currentUser)
+
+  if (iOwe.length === 0 && owedToMe.length === 0) {
+    return (
+      <div className="px-4 py-6 text-center text-sm text-slate-400 dark:text-slate-500">
+        Không có khoản nợ nào liên quan đến bạn
+      </div>
+    )
+  }
+
+  return (
+    <div className="p-1">
+      {iOwe.length > 0 && (
+        <>
+          <p className="px-3 pt-2 pb-1 text-xs font-semibold text-rose-500 dark:text-rose-400">Tôi đang nợ</p>
+          {iOwe.map((g, i) => (
+            <div key={`${g.debtor}||${g.creditor}`}>
+              {i > 0 && <div className="h-px bg-slate-100 dark:bg-slate-700 mx-3" />}
+              <DebtRow group={g} onSettled={onSettled} />
+            </div>
+          ))}
+        </>
+      )}
+      {owedToMe.length > 0 && (
+        <>
+          <p className={`px-3 pt-2 pb-1 text-xs font-semibold text-teal-600 dark:text-teal-400 ${iOwe.length > 0 ? 'border-t border-slate-100 dark:border-slate-700 mt-1' : ''}`}>
+            Đang nợ tôi
+          </p>
+          {owedToMe.map((g, i) => (
+            <div key={`${g.debtor}||${g.creditor}`}>
+              {i > 0 && <div className="h-px bg-slate-100 dark:bg-slate-700 mx-3" />}
+              <DebtRow group={g} onSettled={onSettled} />
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  )
+}
+
+export default function DebtSummary({ groups, loading, onSettled, currentUser = '' }: Props) {
   const [collapsed, setCollapsed] = useState(false)
+  const [tab, setTab] = useState<'all' | 'mine'>('mine')
+
+  const activeTab = currentUser ? tab : 'all'
 
   if (!loading && groups.length === 0) return null
 
@@ -134,14 +177,48 @@ export default function DebtSummary({ groups, loading, onSettled }: Props) {
               ))}
             </div>
           ) : (
-            <div className="p-1">
-              {groups.map((g, i) => (
-                <div key={`${g.debtor}||${g.creditor}`}>
-                  {i > 0 && <div className="h-px bg-slate-100 dark:bg-slate-700 mx-3" />}
-                  <DebtRow group={g} onSettled={onSettled} />
+            <>
+              {currentUser && (
+                <div className="flex border-b border-slate-100 dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setTab('mine')}
+                    className={`flex-1 py-2 text-xs font-semibold transition-colors cursor-pointer
+                      ${activeTab === 'mine'
+                        ? 'text-teal-600 dark:text-teal-400 border-b-2 border-teal-500'
+                        : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                      }`}
+                  >
+                    Của tôi
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTab('all')}
+                    className={`flex-1 py-2 text-xs font-semibold transition-colors cursor-pointer
+                      ${activeTab === 'all'
+                        ? 'text-teal-600 dark:text-teal-400 border-b-2 border-teal-500'
+                        : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                      }`}
+                  >
+                    Tất cả
+                  </button>
                 </div>
-              ))}
-            </div>
+              )}
+
+              {activeTab === 'mine' && currentUser
+                ? <MyDebtsView groups={groups} currentUser={currentUser} onSettled={onSettled} />
+                : (
+                  <div className="p-1">
+                    {groups.map((g, i) => (
+                      <div key={`${g.debtor}||${g.creditor}`}>
+                        {i > 0 && <div className="h-px bg-slate-100 dark:bg-slate-700 mx-3" />}
+                        <DebtRow group={g} onSettled={onSettled} />
+                      </div>
+                    ))}
+                  </div>
+                )
+              }
+            </>
           )}
         </div>
       )}

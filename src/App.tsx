@@ -10,6 +10,7 @@ import { useOverdueCount } from './hooks/useParticipants'
 import { useMembers } from './hooks/useMembers'
 import { useDebtSummary } from './hooks/useDebtSummary'
 import { useDarkMode } from './hooks/useDarkMode'
+import { useIdentity } from './hooks/useIdentity'
 
 const MASTER_KEY = import.meta.env.VITE_MASTER_KEY as string
 
@@ -26,6 +27,7 @@ export default function App() {
   const historyRef = useRef<HTMLElement>(null)
 
   const { dark, toggle: toggleDark } = useDarkMode()
+  const { currentUser, setCurrentUser } = useIdentity()
   const { count: overdueCount, fetch: fetchOverdue } = useOverdueCount()
   const { members, refetch: refetchMembers } = useMembers()
   const { groups: debtGroups, loading: debtLoading } = useDebtSummary(debtKey)
@@ -65,7 +67,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-teal-50/80 via-white to-emerald-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
-      <Header dark={dark} onToggleDark={toggleDark} onOpenMembers={() => setShowMembers(true)} />
+      <Header dark={dark} onToggleDark={toggleDark} onOpenMembers={() => setShowMembers(true)} members={members} currentUser={currentUser} onChangeUser={setCurrentUser} />
       <OverdueIndicator count={overdueCount} onScrollToHistory={scrollToHistory} />
       <div className="max-w-xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-16">
         <div className="lg:flex lg:gap-8 lg:items-start">
@@ -87,6 +89,7 @@ export default function App() {
                 groups={debtGroups}
                 loading={debtLoading}
                 onSettled={handleDebtSettled}
+                currentUser={currentUser}
               />
             </div>
             <HistorySection
@@ -104,6 +107,7 @@ export default function App() {
               groups={debtGroups}
               loading={debtLoading}
               onSettled={handleDebtSettled}
+              currentUser={currentUser}
             />
           </aside>
 
