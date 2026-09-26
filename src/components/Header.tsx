@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
 import { Utensils, Moon, Sun, Users, UserCircle2, Check, X } from 'lucide-react'
 import type { Member } from '../types'
+import type { SeasonPreset } from '../lib/season'
 
 interface Props {
+  season: SeasonPreset
   dark: boolean
   onToggleDark: () => void
   onOpenMembers: () => void
@@ -11,7 +13,7 @@ interface Props {
   onChangeUser: (name: string) => void
 }
 
-export default function Header({ dark, onToggleDark, onOpenMembers, members, currentUser, onChangeUser }: Props) {
+export default function Header({ season, dark, onToggleDark, onOpenMembers, members, currentUser, onChangeUser }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -32,6 +34,34 @@ export default function Header({ dark, onToggleDark, onOpenMembers, members, cur
 
   return (
     <header className="sticky top-0 z-20 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-teal-100/60 dark:border-slate-700/60">
+      {season.strip && (
+        <div aria-hidden="true" className={`absolute top-0 left-0 right-0 h-[3px] ${season.strip}`} />
+      )}
+      {season.id !== 'none' && (
+        <div aria-hidden="true" className="absolute inset-0 overflow-hidden pointer-events-none z-[-1]">
+          <div className={`absolute -top-10 right-6 w-40 h-40 rounded-full blur-3xl ${season.blobA}`} />
+          {/* Hai cụm treo neo vào LỀ NGOÀI của container nội dung, không phải
+              vào mép header. Container là max-w-xl / lg:max-w-5xl căn giữa, nên
+              right-full / left-full đặt cụm đúng vào dải lề trống hai bên —
+              tự co giãn theo viewport, không cần đoán breakpoint, và không bao
+              giờ đụng logo/tiêu đề (trái) hay các nút (phải). Màn hẹp hết lề
+              thì cụm bị wrapper overflow-hidden của header clip đi. */}
+          {season.garland && (
+            <div className="absolute -top-2 left-0 right-0 select-none">
+              <div className="relative max-w-xl lg:max-w-5xl mx-auto px-4 sm:px-6">
+                <div className="absolute right-full flex gap-5 pr-2">
+                  <span className="text-[44px] opacity-70 -translate-y-1">{season.garland}</span>
+                  <span className="text-[34px] opacity-50 translate-y-2">{season.garland}</span>
+                </div>
+                <div className="absolute left-full flex gap-5 pl-2">
+                  <span className="text-[34px] opacity-50 translate-y-2">{season.garland}</span>
+                  <span className="text-[44px] opacity-70 -translate-y-1">{season.garland}</span>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       <div className="max-w-xl lg:max-w-5xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between gap-3">
         <button
           type="button"
@@ -39,8 +69,14 @@ export default function Header({ dark, onToggleDark, onOpenMembers, members, cur
           aria-label="Về đầu trang"
           className="flex items-center gap-2.5 cursor-pointer hover:opacity-80 transition-opacity duration-150"
         >
-          <div className="w-8 h-8 bg-gradient-to-br from-teal-500 to-teal-700 rounded-xl flex items-center justify-center shadow-sm shadow-teal-200 dark:shadow-teal-900 flex-shrink-0">
+          <div className={`relative w-8 h-8 ${season.logoGradient} rounded-xl flex items-center justify-center shadow-sm ${season.logoShadow} flex-shrink-0`}>
             <Utensils className="w-4 h-4 text-white" />
+            {season.emoji && (
+              <span aria-hidden="true" title={season.label}
+                className="absolute -top-1.5 -right-1.5 text-[18px] leading-none select-none">
+                {season.emoji}
+              </span>
+            )}
           </div>
           <div className="text-left">
             <span className="text-base font-bold text-teal-900 dark:text-teal-100 tracking-tight">Televate Lunch Split</span>

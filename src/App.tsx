@@ -11,6 +11,8 @@ import { useMembers } from './hooks/useMembers'
 import { useDebtSummary } from './hooks/useDebtSummary'
 import { useDarkMode } from './hooks/useDarkMode'
 import { useIdentity } from './hooks/useIdentity'
+import SeasonDecor from './components/SeasonDecor'
+import { useSeason } from './hooks/useSeason'
 
 const MASTER_KEY = import.meta.env.VITE_MASTER_KEY as string
 
@@ -26,6 +28,7 @@ export default function App() {
   const [showMembers, setShowMembers] = useState(false)
   const historyRef = useRef<HTMLElement>(null)
 
+  const season = useSeason()
   const { dark, toggle: toggleDark } = useDarkMode()
   const { currentUser, setCurrentUser } = useIdentity()
   const { count: overdueCount, fetch: fetchOverdue } = useOverdueCount()
@@ -62,12 +65,13 @@ export default function App() {
   }
 
   if (!unlocked) {
-    return <KeyGate onUnlock={() => setUnlocked(true)} />
+    return <KeyGate season={season} onUnlock={() => setUnlocked(true)} />
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50/80 via-white to-emerald-50/40 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900">
-      <Header dark={dark} onToggleDark={toggleDark} onOpenMembers={() => setShowMembers(true)} members={members} currentUser={currentUser} onChangeUser={setCurrentUser} />
+    <div className={`min-h-screen isolate ${season.pageBg}`}>
+      <SeasonDecor season={season} />
+      <Header season={season} dark={dark} onToggleDark={toggleDark} onOpenMembers={() => setShowMembers(true)} members={members} currentUser={currentUser} onChangeUser={setCurrentUser} />
       <OverdueIndicator count={overdueCount} onScrollToHistory={scrollToHistory} />
       <div className="max-w-xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-16">
         <div className="lg:flex lg:gap-8 lg:items-start">

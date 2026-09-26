@@ -134,3 +134,26 @@ export async function uploadQrCode(memberId: string, file: File): Promise<string
   // Cache-bust so updated QR shows immediately
   return `${data.publicUrl}?t=${Date.now()}`
 }
+
+// ─── App settings ─────────────────────────────────────────────────────────────
+
+export async function getSetting(key: string): Promise<string | null> {
+  const { data } = await supabase
+    .from('app_settings')
+    .select('value')
+    .eq('key', key)
+    .maybeSingle()
+  return data?.value ?? null
+}
+
+export async function setSetting(key: string, value: string): Promise<void> {
+  const { error } = await supabase
+    .from('app_settings')
+    .upsert({ key, value, updated_at: new Date().toISOString() }, { onConflict: 'key' })
+  if (error) throw error
+}
+
+export async function clearSetting(key: string): Promise<void> {
+  const { error } = await supabase.from('app_settings').delete().eq('key', key)
+  if (error) throw error
+}

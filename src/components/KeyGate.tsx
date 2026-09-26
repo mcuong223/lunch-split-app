@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Lock, Utensils } from 'lucide-react'
+import type { SeasonPreset } from '../lib/season'
 
 interface Props {
+  season: SeasonPreset
   onUnlock: () => void
 }
 
-export default function KeyGate({ onUnlock }: Props) {
+export default function KeyGate({ season, onUnlock }: Props) {
   const [key, setKey] = useState('')
   const [error, setError] = useState(false)
   const [loading, setLoading] = useState(false)
@@ -24,15 +26,15 @@ export default function KeyGate({ onUnlock }: Props) {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-teal-50 via-white to-emerald-50/60 dark:from-slate-900 dark:via-slate-900 dark:to-slate-900 flex items-center justify-center p-4">
+    <div className={`min-h-screen ${season.pageBg} flex items-center justify-center p-4`}>
       <div className="absolute inset-0 overflow-hidden pointer-events-none">
-        <div className="absolute -top-40 -right-40 w-96 h-96 bg-teal-200/20 dark:bg-teal-900/20 rounded-full blur-3xl" />
-        <div className="absolute -bottom-40 -left-40 w-96 h-96 bg-emerald-200/20 dark:bg-emerald-900/20 rounded-full blur-3xl" />
+        <div className={`absolute -top-40 -right-40 w-96 h-96 rounded-full blur-3xl ${season.blobA}`} />
+        <div className={`absolute -bottom-40 -left-40 w-96 h-96 rounded-full blur-3xl ${season.blobB}`} />
       </div>
 
       <div className="relative bg-white dark:bg-slate-800 rounded-3xl card-shadow p-8 w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 bg-gradient-to-br from-teal-500 to-teal-700 rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-teal-200 dark:shadow-teal-900">
+          <div className={`w-14 h-14 ${season.logoGradient} rounded-2xl flex items-center justify-center mb-4 shadow-lg ${season.logoShadow}`}>
             <Utensils className="w-7 h-7 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-teal-900 dark:text-teal-100 tracking-tight">Televate Lunch Split</h1>
