@@ -5,6 +5,7 @@ import OverdueIndicator from './components/OverdueIndicator'
 import TodaySection from './components/TodaySection'
 import HistorySection from './components/HistorySection'
 import DebtSummary from './components/DebtSummary'
+import HallOfFame from './components/HallOfFame'
 import MembersScreen from './components/MembersScreen'
 import { useOverdueCount } from './hooks/useParticipants'
 import { useMembers } from './hooks/useMembers'
@@ -78,6 +79,7 @@ export default function App() {
 
           {/* Main column */}
           <div className="lg:flex-1 min-w-0">
+            <HallOfFame groups={debtGroups} currentUser={currentUser} />
             <TodaySection
               today={today}
               members={members}
