@@ -6,6 +6,7 @@ import TodaySection from './components/TodaySection'
 import HistorySection from './components/HistorySection'
 import DebtSummary from './components/DebtSummary'
 import HallOfFame from './components/HallOfFame'
+import Recognition from './components/Recognition'
 import MembersScreen from './components/MembersScreen'
 import { useOverdueCount } from './hooks/useParticipants'
 import { useMembers } from './hooks/useMembers'
@@ -74,11 +75,12 @@ export default function App() {
       <SeasonDecor season={season} />
       <Header season={season} dark={dark} onToggleDark={toggleDark} onOpenMembers={() => setShowMembers(true)} members={members} currentUser={currentUser} onChangeUser={setCurrentUser} />
       <OverdueIndicator count={overdueCount} onScrollToHistory={scrollToHistory} />
-      <div className="max-w-xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-16">
+      <div className="relative max-w-xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-16">
         <div className="lg:flex lg:gap-8 lg:items-start">
 
           {/* Main column */}
           <div className="lg:flex-1 min-w-0">
+            <Recognition />
             <HallOfFame groups={debtGroups} currentUser={currentUser} />
             <TodaySection
               today={today}
