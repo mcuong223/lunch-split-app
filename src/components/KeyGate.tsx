@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Lock, Utensils } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import type { SeasonPreset } from '../lib/season'
 
 interface Props {
@@ -35,10 +35,10 @@ export default function KeyGate({ season, onUnlock }: Props) {
       <div className="relative bg-white dark:bg-slate-800 rounded-3xl card-shadow p-8 w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
           <div className={`w-14 h-14 ${season.logoGradient} rounded-2xl flex items-center justify-center mb-4 shadow-lg ${season.logoShadow}`}>
-            <Utensils className="w-7 h-7 text-white" />
+            <span className="text-white text-2xl font-extrabold leading-none">T</span>
           </div>
-          <h1 className="text-2xl font-bold text-teal-900 dark:text-teal-100 tracking-tight">Televate Lunch Split</h1>
-          <p className="text-sm text-teal-600/70 dark:text-teal-400/70 mt-1 font-medium">Chia tiền ăn trưa nhóm</p>
+          <h1 className="text-2xl font-bold text-teal-900 dark:text-teal-100 tracking-tight">Televate</h1>
+          <p className="text-sm text-teal-600/70 dark:text-teal-400/70 mt-1 font-medium">Góc tiện ích của cả nhóm</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">

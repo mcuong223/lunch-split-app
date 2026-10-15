@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Utensils, Moon, Sun, Users, UserCircle2, Check, X } from 'lucide-react'
+import { Moon, Sun, Users, UserCircle2, Check, X } from 'lucide-react'
 import type { Member } from '../types'
 import type { SeasonPreset } from '../lib/season'
 
@@ -70,7 +70,7 @@ export default function Header({ season, dark, onToggleDark, onOpenMembers, memb
           className="flex items-center gap-2.5 cursor-pointer hover:opacity-80 transition-opacity duration-150"
         >
           <div className={`relative w-8 h-8 ${season.logoGradient} rounded-xl flex items-center justify-center shadow-sm ${season.logoShadow} flex-shrink-0`}>
-            <Utensils className="w-4 h-4 text-white" />
+            <span className="text-white text-base font-extrabold leading-none">T</span>
             {season.emoji && (
               <span aria-hidden="true" title={season.label}
                 className="absolute -top-1.5 -right-1.5 text-[18px] leading-none select-none">
@@ -79,7 +79,7 @@ export default function Header({ season, dark, onToggleDark, onOpenMembers, memb
             )}
           </div>
           <div className="text-left">
-            <span className="text-base font-bold text-teal-900 dark:text-teal-100 tracking-tight">Televate Lunch Split</span>
+            <span className="text-base font-bold text-teal-900 dark:text-teal-100 tracking-tight">Televate</span>
             <p className="text-xs text-teal-600/70 dark:text-teal-400/70 hidden sm:block leading-none mt-0.5">{dateLabel}</p>
           </div>
         </button>
