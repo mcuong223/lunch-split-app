@@ -29,10 +29,11 @@ jobs:
         run: npx tsc --noEmit
 
       # ── 4. Supabase migrations ───────────────────────────────────────────────
+      # Pinned: CLI 3.x made `db push` target the local stack by default (needs Docker).
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 2.122.1
 
       - name: Run database migrations
         run: |
