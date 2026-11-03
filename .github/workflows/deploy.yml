@@ -48,9 +48,11 @@ jobs:
       # vercel pull downloads VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY /
       # VITE_MASTER_KEY from the Vercel project's environment variables.
       # Make sure those are set in the Vercel dashboard → Project → Settings → Environment Variables.
+      # Pinned: vercel@65.10.0 hung at "Building…" after `deploy --prebuilt`.
       - name: Deploy to Vercel
+        timeout-minutes: 10
         run: |
-          npm install --global vercel@latest
+          npm install --global vercel@65.9.0
           vercel pull --yes --environment=production --token=${{ secrets.VERCEL_TOKEN }}
           vercel build --prod --token=${{ secrets.VERCEL_TOKEN }}
           vercel deploy --prebuilt --prod --token=${{ secrets.VERCEL_TOKEN }}
