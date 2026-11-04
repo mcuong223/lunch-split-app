@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Member, Dish, DebtGroup } from '../types'
+import type { Member, Dish, DebtGroup, MemberSpending } from '../types'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -110,6 +110,26 @@ export async function fetchUnpaidDebts(): Promise<DebtGroup[]> {
     })
   }
   return Array.from(map.values())
+}
+
+export async function fetchMemberSpending(): Promise<MemberSpending[]> {
+  const { data, error } = await supabase
+    .from('meal_participants')
+    .select('name, amount_owed, meal_id')
+    .gt('amount_owed', 0)
+  if (error) throw error
+
+  const map = new Map<string, MemberSpending>()
+  for (const row of (data ?? []) as Array<{ name: string; amount_owed: number; meal_id: string }>) {
+    const current = map.get(row.name)
+    if (current) {
+      current.total += row.amount_owed
+      current.mealCount += 1
+    } else {
+      map.set(row.name, { name: row.name, total: row.amount_owed, mealCount: 1 })
+    }
+  }
+  return Array.from(map.values()).sort((a, b) => b.total - a.total)
 }
 
 export async function markPaidBulk(participantIds: string[]): Promise<void> {

@@ -1,16 +1,20 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import type { DebtGroup } from '../types'
+import type { DebtGroup, MemberSpending } from '../types'
 
 interface Props {
   groups: DebtGroup[]
+  spending: MemberSpending[]
   currentUser?: string
 }
+
+type Tab = 'debtor' | 'creditor' | 'spender'
 
 interface Entry {
   name: string
   total: number
   count: number
+  countLabel: string
 }
 
 function aggregate(groups: DebtGroup[], key: 'debtor' | 'creditor'): Entry[] {
@@ -22,10 +26,18 @@ function aggregate(groups: DebtGroup[], key: 'debtor' | 'creditor'): Entry[] {
       current.total += g.total
       current.count += 1
     } else {
-      map.set(name, { name, total: g.total, count: 1 })
+      map.set(name, { name, total: g.total, count: 1, countLabel: '' })
     }
   }
-  return Array.from(map.values()).sort((a, b) => b.total - a.total)
+  const entries = Array.from(map.values())
+  for (const e of entries) e.countLabel = `${e.count} khoản`
+  return entries.sort((a, b) => b.total - a.total)
+}
+
+function spendingToEntries(spending: MemberSpending[]): Entry[] {
+  return spending
+    .map(s => ({ name: s.name, total: s.total, count: s.mealCount, countLabel: `${s.mealCount} bữa` }))
+    .sort((a, b) => b.total - a.total)
 }
 
 function medalFor(rank: number): string | null {
@@ -41,7 +53,7 @@ function Leaderboard({
   currentUser,
 }: {
   entries: Entry[]
-  variant: 'debtor' | 'creditor'
+  variant: Tab
   currentUser?: string
 }) {
   if (entries.length === 0) {
@@ -59,9 +71,14 @@ function Leaderboard({
           bar: 'from-rose-400 to-rose-500 dark:from-rose-500 dark:to-rose-600',
           amount: 'text-rose-600 dark:text-rose-400',
         }
-      : {
+      : variant === 'creditor'
+      ? {
           bar: 'from-teal-400 to-teal-500 dark:from-teal-500 dark:to-teal-600',
           amount: 'text-teal-600 dark:text-teal-400',
+        }
+      : {
+          bar: 'from-amber-400 to-amber-500 dark:from-amber-500 dark:to-amber-600',
+          amount: 'text-amber-600 dark:text-amber-400',
         }
 
   return (
@@ -103,7 +120,7 @@ function Leaderboard({
                   )}
                 </div>
                 <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                  {e.count} khoản
+                  {e.countLabel}
                 </p>
               </div>
               <span className={`text-sm font-bold tabular-nums ${accent.amount}`}>
@@ -117,16 +134,17 @@ function Leaderboard({
   )
 }
 
-export default function HallOfFame({ groups, currentUser }: Props) {
+export default function HallOfFame({ groups, spending, currentUser }: Props) {
   const [collapsed, setCollapsed] = useState(false)
-  const [tab, setTab] = useState<'debtor' | 'creditor'>('debtor')
+  const [tab, setTab] = useState<Tab>('debtor')
 
   const debtors = useMemo(() => aggregate(groups, 'debtor'), [groups])
   const creditors = useMemo(() => aggregate(groups, 'creditor'), [groups])
+  const spenders = useMemo(() => spendingToEntries(spending), [spending])
 
-  if (groups.length === 0) return null
+  if (groups.length === 0 && spenders.length === 0) return null
 
-  const entries = tab === 'debtor' ? debtors : creditors
+  const entries = tab === 'debtor' ? debtors : tab === 'creditor' ? creditors : spenders
 
   return (
     <section className="mb-4">
@@ -169,6 +187,17 @@ export default function HallOfFame({ groups, currentUser }: Props) {
                 }`}
             >
               Top chủ nợ
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('spender')}
+              className={`flex-1 py-2 text-xs font-semibold transition-colors cursor-pointer
+                ${tab === 'spender'
+                  ? 'text-amber-600 dark:text-amber-400 border-b-2 border-amber-500'
+                  : 'text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300'
+                }`}
+            >
+              Hốc trưởng
             </button>
           </div>
 

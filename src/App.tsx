@@ -11,6 +11,7 @@ import MembersScreen from './components/MembersScreen'
 import { useOverdueCount } from './hooks/useParticipants'
 import { useMembers } from './hooks/useMembers'
 import { useDebtSummary } from './hooks/useDebtSummary'
+import { useMemberSpending } from './hooks/useMemberSpending'
 import { useDarkMode } from './hooks/useDarkMode'
 import { useIdentity } from './hooks/useIdentity'
 import SeasonDecor from './components/SeasonDecor'
@@ -36,6 +37,7 @@ export default function App() {
   const { count: overdueCount, fetch: fetchOverdue } = useOverdueCount()
   const { members, refetch: refetchMembers } = useMembers()
   const { groups: debtGroups, loading: debtLoading } = useDebtSummary(debtKey)
+  const { entries: spending } = useMemberSpending(mealAddedKey)
 
   const d = new Date()
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -81,7 +83,7 @@ export default function App() {
           {/* Main column */}
           <div className="lg:flex-1 min-w-0">
             <Highlights />
-            <HallOfFame groups={debtGroups} currentUser={currentUser} />
+            <HallOfFame groups={debtGroups} spending={spending} currentUser={currentUser} />
             <TodaySection
               today={today}
               members={members}

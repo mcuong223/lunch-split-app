@@ -37,6 +37,12 @@ export interface Dish {
   updated_at: string
 }
 
+export interface MemberSpending {
+  name: string
+  total: number  // full VND, sum of amount_owed across all meal_participants
+  mealCount: number
+}
+
 export interface DebtGroup {
   debtor: string
   creditor: string

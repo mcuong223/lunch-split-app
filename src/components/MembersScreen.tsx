@@ -1,7 +1,8 @@
 import { useState, useRef } from 'react'
 import { X, Plus, Upload, Smartphone, QrCode, Trash2, Loader2, Check, Pencil } from 'lucide-react'
 import { createMember, updateMember, deleteMember, uploadQrCode } from '../lib/supabase'
-import type { Member } from '../types'
+import { useMemberSpending } from '../hooks/useMemberSpending'
+import type { Member, MemberSpending } from '../types'
 
 interface Props {
   members: Member[]
@@ -58,7 +59,7 @@ function AddMemberRow({ onAdded }: { onAdded: (m: Member) => void }) {
 }
 
 // ─── Single member card ───────────────────────────────────────────────────────
-function MemberCard({ member, onChanged }: { member: Member; onChanged: () => void }) {
+function MemberCard({ member, spending, onChanged }: { member: Member; spending: MemberSpending | undefined; onChanged: () => void }) {
   const [editing, setEditing] = useState(false)
   const [momo, setMomo] = useState(member.momo_phone ?? '')
   const [saving, setSaving] = useState(false)
@@ -110,11 +111,19 @@ function MemberCard({ member, onChanged }: { member: Member; onChanged: () => vo
       <div className="bg-white dark:bg-slate-800 rounded-2xl card-shadow p-4">
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
               {member.name[0]?.toUpperCase()}
             </div>
-            <span className="font-bold text-slate-800 dark:text-slate-100">{member.name}</span>
+            <div className="min-w-0">
+              <div className="font-bold text-slate-800 dark:text-slate-100 truncate">{member.name}</div>
+              <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">
+                {spending
+                  ? <>Đã ăn <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{spending.total.toLocaleString('vi-VN')}đ</span> · {spending.mealCount} bữa</>
+                  : 'Chưa có bữa nào'
+                }
+              </div>
+            </div>
           </div>
           <div className="flex items-center gap-1">
             <button
@@ -254,6 +263,11 @@ function MemberCard({ member, onChanged }: { member: Member; onChanged: () => vo
 // ─── Main screen ──────────────────────────────────────────────────────────────
 export default function MembersScreen({ members: initialMembers, onClose, onChanged }: Props) {
   const [members, setMembers] = useState<Member[]>(initialMembers)
+  const [spendingKey, setSpendingKey] = useState(0)
+  const { entries: spending, loading: spendingLoading } = useMemberSpending(spendingKey)
+
+  const spendingByName = new Map(spending.map(s => [s.name, s]))
+  const grandTotal = spending.reduce((sum, s) => sum + s.total, 0)
 
   function handleAdded(m: Member) {
     setMembers(prev => [...prev, m].sort((a, b) => a.name.localeCompare(b.name)))
@@ -261,6 +275,7 @@ export default function MembersScreen({ members: initialMembers, onClose, onChan
   }
 
   function handleChanged() {
+    setSpendingKey(k => k + 1)
     onChanged()
   }
 
@@ -275,9 +290,14 @@ export default function MembersScreen({ members: initialMembers, onClose, onChan
         >
           <X className="w-4 h-4" />
         </button>
-        <div>
+        <div className="flex-1 min-w-0">
           <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Quản lý thành viên</h1>
-          <p className="text-xs text-slate-400 dark:text-slate-500">{members.length} thành viên</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">
+            {members.length} thành viên
+            {!spendingLoading && grandTotal > 0 && (
+              <> · Tổng đã ăn <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{grandTotal.toLocaleString('vi-VN')}đ</span></>
+            )}
+          </p>
         </div>
       </div>
 
@@ -294,7 +314,7 @@ export default function MembersScreen({ members: initialMembers, onClose, onChan
             </div>
           ) : (
             members.map(m => (
-              <MemberCard key={m.id} member={m} onChanged={handleChanged} />
+              <MemberCard key={m.id} member={m} spending={spendingByName.get(m.name)} onChanged={handleChanged} />
             ))
           )}
         </div>
