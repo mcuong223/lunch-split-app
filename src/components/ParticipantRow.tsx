@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Check, Crown, Loader2, RotateCcw } from 'lucide-react'
 import { markPaid, markUnpaid } from '../lib/supabase'
 import type { MealParticipant } from '../types'
+import MemberName from './MemberName'
 
 interface Props {
   participant: MealParticipant
@@ -58,7 +59,7 @@ export default function ParticipantRow({ participant, payerName, onToggle, onRev
             ? 'text-teal-700/70 dark:text-teal-500/70'
             : 'text-slate-800 dark:text-slate-100'
         }`}>
-          {participant.name}
+          <MemberName name={participant.name} />
         </span>
         {participant.dish && (
           <span className="text-xs italic text-slate-400 dark:text-slate-500 truncate mt-0.5">

@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import MemberName from './MemberName'
 import { Users, CheckCircle2, Clock, Smartphone, QrCode, X, Banknote, ChevronDown, Pencil, Trash2, Loader2 } from 'lucide-react'
 import type { MealWithParticipants, Member } from '../types'
 import ParticipantRow from './ParticipantRow'
@@ -115,7 +116,7 @@ export default function MealCard({ meal, members, onParticipantChanged, onPartic
               </div>
               <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                 <span className="inline-flex items-center text-xs bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-2 py-0.5 rounded-full font-medium">
-                  Trả bởi {meal.payer_name}
+                  Trả bởi <MemberName name={meal.payer_name} />
                 </span>
                 <span className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums">
                   {meal.total_amount.toLocaleString('vi-VN')}đ

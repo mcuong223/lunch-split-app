@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react'
 import { X, Plus, Upload, Smartphone, QrCode, Trash2, Loader2, Check, Pencil } from 'lucide-react'
+import MemberName from './MemberName'
 import { createMember, updateMember, deleteMember, uploadQrCode } from '../lib/supabase'
 import { useMemberSpending } from '../hooks/useMemberSpending'
 import { monthlyAverage, formatMonthly, formatFirstDate } from '../lib/spendingStats'
@@ -117,7 +118,7 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
               {member.name[0]?.toUpperCase()}
             </div>
             <div className="min-w-0">
-              <div className="font-bold text-slate-800 dark:text-slate-100 truncate">{member.name}</div>
+              <div className="font-bold text-slate-800 dark:text-slate-100 truncate"><MemberName name={member.name} /></div>
               {spending ? (
                 <>
                   <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">

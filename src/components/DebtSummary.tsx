@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { ArrowRight, Info, ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import { markPaidBulk } from '../lib/supabase'
 import type { DebtGroup } from '../types'
+import MemberName from './MemberName'
 
 interface Props {
   groups: DebtGroup[]
@@ -37,9 +38,9 @@ function DebtRow({ group, onSettled }: { group: DebtGroup; onSettled: () => void
       <div className="py-2.5 px-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors">
         {/* Names */}
         <div className="flex items-center gap-1.5 mb-1.5 min-w-0">
-          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200">{group.debtor}</span>
+          <span className="text-sm font-semibold text-slate-700 dark:text-slate-200"><MemberName name={group.debtor} /></span>
           <ArrowRight className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-          <span className="text-sm font-semibold text-teal-600 dark:text-teal-400">{group.creditor}</span>
+          <span className="text-sm font-semibold text-teal-600 dark:text-teal-400"><MemberName name={group.creditor} /></span>
         </div>
 
         {/* Amount + actions */}

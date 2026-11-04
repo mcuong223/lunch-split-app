@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import { monthlyAverage, formatMonthly, formatFirstDate } from '../lib/spendingStats'
 import type { DebtGroup, MemberSpending } from '../types'
+import MemberName from './MemberName'
 
 interface Props {
   groups: DebtGroup[]
@@ -117,7 +118,7 @@ function Leaderboard({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 min-w-0">
                   <span className="text-sm font-semibold text-slate-700 dark:text-slate-200 truncate">
-                    {e.name}
+                    <MemberName name={e.name} />
                   </span>
                   {isMe && (
                     <span className="text-[10px] font-bold uppercase tracking-wide text-amber-600 dark:text-amber-400 flex-shrink-0">

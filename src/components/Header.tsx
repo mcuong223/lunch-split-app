@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Moon, Sun, Users, UserCircle2, Check, X } from 'lucide-react'
+import MemberName from './MemberName'
 import type { Member } from '../types'
 import type { SeasonPreset } from '../lib/season'
 
@@ -130,7 +131,7 @@ export default function Header({ season, dark, onToggleDark, onOpenMembers, memb
                         ? <Check className="w-3.5 h-3.5 text-teal-500 flex-shrink-0" />
                         : <span className="w-3.5 h-3.5 flex-shrink-0" />
                       }
-                      <span className="truncate">{m.name}</span>
+                      <span className="truncate"><MemberName name={m.name} /></span>
                     </button>
                   ))}
                 </div>

@@ -14,6 +14,7 @@ import { useDebtSummary } from './hooks/useDebtSummary'
 import { useMemberSpending } from './hooks/useMemberSpending'
 import { useDarkMode } from './hooks/useDarkMode'
 import { useIdentity } from './hooks/useIdentity'
+import { primeMemberCache } from './components/MemberName'
 import SeasonDecor from './components/SeasonDecor'
 import { useSeason } from './hooks/useSeason'
 
@@ -36,6 +37,7 @@ export default function App() {
   const { currentUser, setCurrentUser } = useIdentity()
   const { count: overdueCount, fetch: fetchOverdue } = useOverdueCount()
   const { members, refetch: refetchMembers } = useMembers()
+  useEffect(() => { primeMemberCache(members) }, [members])
   const { groups: debtGroups, loading: debtLoading } = useDebtSummary(debtKey)
   const { entries: spending } = useMemberSpending(mealAddedKey)
 
