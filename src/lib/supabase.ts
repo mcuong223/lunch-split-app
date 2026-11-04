@@ -115,18 +115,25 @@ export async function fetchUnpaidDebts(): Promise<DebtGroup[]> {
 export async function fetchMemberSpending(): Promise<MemberSpending[]> {
   const { data, error } = await supabase
     .from('meal_participants')
-    .select('name, amount_owed, meal_id')
+    .select('name, amount_owed, meals!inner(date)')
     .gt('amount_owed', 0)
   if (error) throw error
 
   const map = new Map<string, MemberSpending>()
-  for (const row of (data ?? []) as Array<{ name: string; amount_owed: number; meal_id: string }>) {
+  for (const row of (data ?? []) as any[]) {
+    const mealDate: string = row.meals.date
     const current = map.get(row.name)
     if (current) {
       current.total += row.amount_owed
       current.mealCount += 1
+      if (mealDate < current.firstMealDate) current.firstMealDate = mealDate
     } else {
-      map.set(row.name, { name: row.name, total: row.amount_owed, mealCount: 1 })
+      map.set(row.name, {
+        name: row.name,
+        total: row.amount_owed,
+        mealCount: 1,
+        firstMealDate: mealDate,
+      })
     }
   }
   return Array.from(map.values()).sort((a, b) => b.total - a.total)

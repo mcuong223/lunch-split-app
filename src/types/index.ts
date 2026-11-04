@@ -41,6 +41,7 @@ export interface MemberSpending {
   name: string
   total: number  // full VND, sum of amount_owed across all meal_participants
   mealCount: number
+  firstMealDate: string  // YYYY-MM-DD, earliest meal date this member joined
 }
 
 export interface DebtGroup {

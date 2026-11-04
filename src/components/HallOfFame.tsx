@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
+import { monthlyAverage, formatMonthly, formatFirstDate } from '../lib/spendingStats'
 import type { DebtGroup, MemberSpending } from '../types'
 
 interface Props {
@@ -36,7 +37,12 @@ function aggregate(groups: DebtGroup[], key: 'debtor' | 'creditor'): Entry[] {
 
 function spendingToEntries(spending: MemberSpending[]): Entry[] {
   return spending
-    .map(s => ({ name: s.name, total: s.total, count: s.mealCount, countLabel: `${s.mealCount} bữa` }))
+    .map(s => ({
+      name: s.name,
+      total: s.total,
+      count: s.mealCount,
+      countLabel: `${s.mealCount} bữa · ~${formatMonthly(monthlyAverage(s))} · từ ${formatFirstDate(s.firstMealDate)}`,
+    }))
     .sort((a, b) => b.total - a.total)
 }
 

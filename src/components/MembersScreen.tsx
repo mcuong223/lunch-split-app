@@ -2,6 +2,7 @@ import { useState, useRef } from 'react'
 import { X, Plus, Upload, Smartphone, QrCode, Trash2, Loader2, Check, Pencil } from 'lucide-react'
 import { createMember, updateMember, deleteMember, uploadQrCode } from '../lib/supabase'
 import { useMemberSpending } from '../hooks/useMemberSpending'
+import { monthlyAverage, formatMonthly, formatFirstDate } from '../lib/spendingStats'
 import type { Member, MemberSpending } from '../types'
 
 interface Props {
@@ -117,12 +118,20 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
             </div>
             <div className="min-w-0">
               <div className="font-bold text-slate-800 dark:text-slate-100 truncate">{member.name}</div>
-              <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">
-                {spending
-                  ? <>Đã ăn <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{spending.total.toLocaleString('vi-VN')}đ</span> · {spending.mealCount} bữa</>
-                  : 'Chưa có bữa nào'
-                }
-              </div>
+              {spending ? (
+                <>
+                  <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">
+                    Đã ăn <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{spending.total.toLocaleString('vi-VN')}đ</span> · {spending.mealCount} bữa
+                  </div>
+                  <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight">
+                    từ {formatFirstDate(spending.firstMealDate)} · ~{formatMonthly(monthlyAverage(spending))}
+                  </div>
+                </>
+              ) : (
+                <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">
+                  Chưa có bữa nào
+                </div>
+              )}
             </div>
           </div>
           <div className="flex items-center gap-1">
