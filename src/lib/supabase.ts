@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Member, Dish, DebtGroup, MemberSpending } from '../types'
+import type { Member, Dish, DebtGroup, MemberSpending, Restaurant, RestaurantWithVotes } from '../types'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -145,6 +145,85 @@ export async function markPaidBulk(participantIds: string[]): Promise<void> {
     .from('meal_participants')
     .update({ is_paid: true, paid_at: new Date().toISOString() })
     .in('id', participantIds)
+  if (error) throw error
+}
+
+// ─── Restaurants (vòng quay chọn quán) ────────────────────────────────────────
+
+export async function fetchRestaurantsWithVotes(voteDate: string): Promise<RestaurantWithVotes[]> {
+  const { data: restaurants, error: e1 } = await supabase
+    .from('restaurants')
+    .select('*')
+    .order('name', { ascending: true })
+  if (e1) throw e1
+
+  const { data: votes, error: e2 } = await supabase
+    .from('restaurant_votes')
+    .select('restaurant_id, voter_name')
+    .eq('vote_date', voteDate)
+  if (e2) throw e2
+
+  const votesByRestaurant = new Map<string, string[]>()
+  for (const v of (votes ?? []) as Array<{ restaurant_id: string; voter_name: string }>) {
+    const list = votesByRestaurant.get(v.restaurant_id) ?? []
+    list.push(v.voter_name)
+    votesByRestaurant.set(v.restaurant_id, list)
+  }
+
+  return ((restaurants as Restaurant[]) ?? []).map(r => ({
+    ...r,
+    voters: votesByRestaurant.get(r.id) ?? [],
+  }))
+}
+
+export async function createRestaurant(name: string, note: string | null): Promise<Restaurant> {
+  const { data, error } = await supabase
+    .from('restaurants')
+    .insert({ name: name.trim(), note: note?.trim() || null })
+    .select()
+    .single()
+  if (error) throw error
+  return data as Restaurant
+}
+
+export async function updateRestaurant(
+  id: string,
+  updates: Partial<Pick<Restaurant, 'name' | 'note'>>
+): Promise<void> {
+  const patch: Record<string, unknown> = {}
+  if (updates.name !== undefined) patch.name = updates.name.trim()
+  if (updates.note !== undefined) patch.note = updates.note?.trim() || null
+  const { error } = await supabase.from('restaurants').update(patch).eq('id', id)
+  if (error) throw error
+}
+
+export async function deleteRestaurant(id: string): Promise<void> {
+  const { error } = await supabase.from('restaurants').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function addRestaurantVote(
+  restaurantId: string,
+  voterName: string,
+  voteDate: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('restaurant_votes')
+    .insert({ restaurant_id: restaurantId, voter_name: voterName, vote_date: voteDate })
+  if (error && error.code !== '23505') throw error  // ignore duplicate
+}
+
+export async function removeRestaurantVote(
+  restaurantId: string,
+  voterName: string,
+  voteDate: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('restaurant_votes')
+    .delete()
+    .eq('restaurant_id', restaurantId)
+    .eq('voter_name', voterName)
+    .eq('vote_date', voteDate)
   if (error) throw error
 }
 

@@ -8,6 +8,7 @@ import DebtSummary from './components/DebtSummary'
 import HallOfFame from './components/HallOfFame'
 import Highlights from './components/Highlights'
 import MembersScreen from './components/MembersScreen'
+import RestaurantSpinner from './components/RestaurantSpinner'
 import { useOverdueCount } from './hooks/useParticipants'
 import { useMembers } from './hooks/useMembers'
 import { useDebtSummary } from './hooks/useDebtSummary'
@@ -86,6 +87,7 @@ export default function App() {
           <div className="lg:flex-1 min-w-0">
             <Highlights />
             <HallOfFame groups={debtGroups} spending={spending} currentUser={currentUser} />
+            <RestaurantSpinner today={today} currentUser={currentUser} />
             <TodaySection
               today={today}
               members={members}

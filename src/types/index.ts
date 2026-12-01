@@ -44,6 +44,17 @@ export interface MemberSpending {
   firstMealDate: string  // YYYY-MM-DD, earliest meal date this member joined
 }
 
+export interface Restaurant {
+  id: string
+  name: string
+  note: string | null
+  created_at: string
+}
+
+export interface RestaurantWithVotes extends Restaurant {
+  voters: string[]  // names of members who upvoted for the active vote_date
+}
+
 export interface DebtGroup {
   debtor: string
   creditor: string
