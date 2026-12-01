@@ -1,8 +1,21 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import kudosImg from '../assets/recognitions/bravo-kudos-tran-hoang-an.webp'
-import thanhBirthdayImg from '../assets/birthdays/2026-11-thanh-tran.webp'
-import sangBirthdayImg from '../assets/birthdays/2026-11-sang-pham.webp'
+
+// Hiện tại không có sự kiện nào đang chạy — component trả null để không chiếm
+// chỗ. Khi có sinh nhật / vinh danh mới, drop ảnh vào src/assets/{birthdays,
+// recognitions}, import rồi dùng cú pháp:
+//
+//   import xyzImg from '../assets/birthdays/<file>.webp'
+//
+//   <div className="min-[1600px]:…">
+//     <div className="min-[1600px]:sticky …">
+//       <Spotlight emoji="🎂" title="Sinh nhật vui vẻ">
+//         <SpotlightImage src={xyzImg} alt="…" width={396} height={297} />
+//       </Spotlight>
+//     </div>
+//   </div>
+//
+// (Giữ lại Spotlight + SpotlightImage phía dưới để tái sử dụng — đừng xoá.)
 
 function Spotlight({ emoji, title, children }: { emoji: string; title: string; children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false)
@@ -38,25 +51,9 @@ function SpotlightImage({ src, alt, width, height }: { src: string; alt: string;
   )
 }
 
-// Mobile/tablet: nằm đầu main column. Màn rộng (≥1600px): treo sang khoảng trống bên trái
-// content container (cần container `relative`), sticky khi cuộn, tự cuộn riêng nếu cao hơn viewport.
 export default function Highlights() {
-  return (
-    <div className="min-[1600px]:absolute min-[1600px]:top-0 min-[1600px]:bottom-0 min-[1600px]:right-full min-[1600px]:mr-6 min-[1600px]:w-[min(26rem,calc((100vw-64rem)/2-3rem))]">
-      <div className="min-[1600px]:sticky min-[1600px]:top-20 min-[1600px]:max-h-[calc(100vh-6rem)] min-[1600px]:overflow-y-auto">
-        <Spotlight emoji="🎂" title="Sinh nhật vui vẻ">
-          <SpotlightImage src={thanhBirthdayImg} alt="Sinh nhật Thanh Tran — Senior Software Engineer, 10/11" width={396} height={297} />
-          <SpotlightImage src={sangBirthdayImg} alt="Sinh nhật Sang Pham — Software Engineer, 09/11" width={396} height={297} />
-        </Spotlight>
-        <Spotlight emoji="🎉" title="Vinh danh">
-          <SpotlightImage
-            src={kudosImg}
-            alt="Bravo kudos — Tran Hoang An, Software Engineer: celebrating outstanding contributions and dedication"
-            width={1200}
-            height={800}
-          />
-        </Spotlight>
-      </div>
-    </div>
-  )
+  return null
 }
+
+// Export helpers để lần sau thêm sự kiện mới chỉ cần import lại và paste.
+export { Spotlight, SpotlightImage }
