@@ -151,28 +151,33 @@ export async function markPaidBulk(participantIds: string[]): Promise<void> {
 // ─── Restaurants (vòng quay chọn quán) ────────────────────────────────────────
 
 export async function fetchRestaurantsWithVotes(voteDate: string): Promise<RestaurantWithVotes[]> {
-  const { data: restaurants, error: e1 } = await supabase
-    .from('restaurants')
-    .select('*')
-    .order('name', { ascending: true })
-  if (e1) throw e1
+  const [restaurantsRes, votesRes, downvotesRes] = await Promise.all([
+    supabase.from('restaurants').select('*').order('name', { ascending: true }),
+    supabase.from('restaurant_votes').select('restaurant_id, voter_name').eq('vote_date', voteDate),
+    supabase.from('restaurant_downvotes').select('restaurant_id, voter_name').eq('vote_date', voteDate),
+  ])
+  if (restaurantsRes.error) throw restaurantsRes.error
+  if (votesRes.error) throw votesRes.error
+  if (downvotesRes.error) throw downvotesRes.error
 
-  const { data: votes, error: e2 } = await supabase
-    .from('restaurant_votes')
-    .select('restaurant_id, voter_name')
-    .eq('vote_date', voteDate)
-  if (e2) throw e2
-
-  const votesByRestaurant = new Map<string, string[]>()
-  for (const v of (votes ?? []) as Array<{ restaurant_id: string; voter_name: string }>) {
-    const list = votesByRestaurant.get(v.restaurant_id) ?? []
+  const upMap = new Map<string, string[]>()
+  for (const v of (votesRes.data ?? []) as Array<{ restaurant_id: string; voter_name: string }>) {
+    const list = upMap.get(v.restaurant_id) ?? []
     list.push(v.voter_name)
-    votesByRestaurant.set(v.restaurant_id, list)
+    upMap.set(v.restaurant_id, list)
   }
 
-  return ((restaurants as Restaurant[]) ?? []).map(r => ({
+  const downMap = new Map<string, string[]>()
+  for (const v of (downvotesRes.data ?? []) as Array<{ restaurant_id: string; voter_name: string }>) {
+    const list = downMap.get(v.restaurant_id) ?? []
+    list.push(v.voter_name)
+    downMap.set(v.restaurant_id, list)
+  }
+
+  return ((restaurantsRes.data as Restaurant[]) ?? []).map(r => ({
     ...r,
-    voters: votesByRestaurant.get(r.id) ?? [],
+    voters: upMap.get(r.id) ?? [],
+    downvoters: downMap.get(r.id) ?? [],
   }))
 }
 
@@ -222,6 +227,33 @@ export async function removeRestaurantVote(
     .from('restaurant_votes')
     .delete()
     .eq('restaurant_id', restaurantId)
+    .eq('voter_name', voterName)
+    .eq('vote_date', voteDate)
+  if (error) throw error
+}
+
+export async function setRestaurantDownvote(
+  restaurantId: string,
+  voterName: string,
+  voteDate: string
+): Promise<void> {
+  // PK = (voter_name, vote_date) — upsert tự động chuyển downvote sang quán khác.
+  const { error } = await supabase
+    .from('restaurant_downvotes')
+    .upsert(
+      { voter_name: voterName, vote_date: voteDate, restaurant_id: restaurantId },
+      { onConflict: 'voter_name,vote_date' }
+    )
+  if (error) throw error
+}
+
+export async function removeRestaurantDownvote(
+  voterName: string,
+  voteDate: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('restaurant_downvotes')
+    .delete()
     .eq('voter_name', voterName)
     .eq('vote_date', voteDate)
   if (error) throw error

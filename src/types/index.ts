@@ -52,7 +52,8 @@ export interface Restaurant {
 }
 
 export interface RestaurantWithVotes extends Restaurant {
-  voters: string[]  // names of members who upvoted for the active vote_date
+  voters: string[]      // tên người đã upvote trong vote_date
+  downvoters: string[]  // tên người đã downvote trong vote_date
 }
 
 export interface SpinResult {
