@@ -1,5 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
-import type { Member, Dish, DebtGroup, MemberSpending, Restaurant, RestaurantWithVotes } from '../types'
+import type { Member, Dish, DebtGroup, MemberSpending, Restaurant, RestaurantWithVotes, SpinResult } from '../types'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string
@@ -224,6 +224,48 @@ export async function removeRestaurantVote(
     .eq('restaurant_id', restaurantId)
     .eq('voter_name', voterName)
     .eq('vote_date', voteDate)
+  if (error) throw error
+}
+
+export async function fetchSpinResult(voteDate: string): Promise<SpinResult | null> {
+  const { data, error } = await supabase
+    .from('restaurant_spin_results')
+    .select('restaurant_id, spun_by, spun_at, restaurants!inner(name, note)')
+    .eq('vote_date', voteDate)
+    .maybeSingle()
+  if (error) throw error
+  if (!data) return null
+  const row = data as unknown as {
+    restaurant_id: string
+    spun_by: string
+    spun_at: string
+    restaurants: { name: string; note: string | null }
+  }
+  return {
+    restaurant_id: row.restaurant_id,
+    restaurant_name: row.restaurants.name,
+    restaurant_note: row.restaurants.note,
+    spun_by: row.spun_by,
+    spun_at: row.spun_at,
+  }
+}
+
+export async function saveSpinResult(
+  voteDate: string,
+  restaurantId: string,
+  spunBy: string
+): Promise<void> {
+  const { error } = await supabase
+    .from('restaurant_spin_results')
+    .upsert(
+      {
+        vote_date: voteDate,
+        restaurant_id: restaurantId,
+        spun_by: spunBy,
+        spun_at: new Date().toISOString(),
+      },
+      { onConflict: 'vote_date' }
+    )
   if (error) throw error
 }
 

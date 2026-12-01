@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronDown, ChevronUp, ChevronRight, Dice5, Plus, Pencil, Trash2, Check, X, Loader2, Sparkles, ArrowUp } from 'lucide-react'
+import { ChevronDown, ChevronUp, ChevronRight, Dice5, Plus, Pencil, Trash2, Check, X, Loader2, Sparkles, ArrowUp, RefreshCw } from 'lucide-react'
 import { useRestaurants } from '../hooks/useRestaurants'
 import {
   addRestaurantVote,
@@ -7,8 +7,14 @@ import {
   createRestaurant,
   updateRestaurant,
   deleteRestaurant,
+  saveSpinResult,
 } from '../lib/supabase'
 import type { RestaurantWithVotes } from '../types'
+
+function formatSpunAt(iso: string): string {
+  const d = new Date(iso)
+  return d.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
+}
 
 interface Props {
   today: string
@@ -30,12 +36,35 @@ function pickWeighted(items: RestaurantWithVotes[]): RestaurantWithVotes {
 }
 
 export default function RestaurantSpinner({ today, currentUser }: Props) {
-  const { items, loading, refetch } = useRestaurants(today)
+  const { items, spinResult, loading, refetch } = useRestaurants(today)
   const [collapsed, setCollapsed] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [spinOpen, setSpinOpen] = useState(false)
-  const [voteError, setVoteError] = useState('')
+  const [toast, setToast] = useState('')
+  const [refreshing, setRefreshing] = useState(false)
+
+  function flashToast(msg: string) {
+    setToast(msg)
+    setTimeout(() => setToast(''), 2500)
+  }
+
+  async function handleRefresh() {
+    setRefreshing(true)
+    try { await refetch() } finally { setRefreshing(false) }
+  }
+
+  function handleOpenSpin() {
+    if (!canSpin) return
+    if (!currentUser) { flashToast('Chọn tên bạn ở góc trên để quay'); return }
+    if (spinResult) {
+      const ok = window.confirm(
+        `Hôm nay đã quay ra "${spinResult.restaurant_name}" (quay bởi ${spinResult.spun_by} lúc ${formatSpunAt(spinResult.spun_at)}). Quay lại sẽ đè kết quả cũ. Tiếp tục?`
+      )
+      if (!ok) return
+    }
+    setSpinOpen(true)
+  }
 
   // Sort: votes desc, then name asc
   const sorted = [...items].sort((a, b) => {
@@ -47,19 +76,14 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
   const canSpin = items.length >= 2
 
   async function toggleVote(r: RestaurantWithVotes) {
-    if (!currentUser) {
-      setVoteError('Chọn tên bạn ở góc trên để vote')
-      setTimeout(() => setVoteError(''), 2500)
-      return
-    }
+    if (!currentUser) { flashToast('Chọn tên bạn ở góc trên để vote'); return }
     const voted = r.voters.includes(currentUser)
     try {
       if (voted) await removeRestaurantVote(r.id, currentUser, today)
       else await addRestaurantVote(r.id, currentUser, today)
       refetch()
     } catch {
-      setVoteError('Có lỗi khi vote, thử lại nhé')
-      setTimeout(() => setVoteError(''), 2500)
+      flashToast('Có lỗi khi vote, thử lại nhé')
     }
   }
 
@@ -71,11 +95,16 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
         aria-expanded={!collapsed}
         className="w-full flex items-center justify-between px-1 py-2 cursor-pointer group"
       >
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="text-base">🎯</span>
-          <span className="text-sm font-bold text-slate-700 dark:text-slate-200">Vòng quay quán ăn</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span aria-hidden="true" className="text-base flex-shrink-0">🎯</span>
+          <span className="text-sm font-bold text-slate-700 dark:text-slate-200 flex-shrink-0">Vòng quay quán ăn</span>
+          {spinResult && (
+            <span className="text-[11px] font-semibold text-pink-700 dark:text-pink-300 bg-pink-50 dark:bg-pink-900/30 px-2 py-0.5 rounded-full truncate max-w-[12rem]">
+              🏆 {spinResult.restaurant_name}
+            </span>
+          )}
           {totalVotes > 0 && (
-            <span className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30 px-2 py-0.5 rounded-full">
+            <span className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30 px-2 py-0.5 rounded-full flex-shrink-0">
               {totalVotes} vote
             </span>
           )}
@@ -88,26 +117,57 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
 
       {!collapsed && (
         <div className="bg-white dark:bg-slate-800 rounded-2xl shadow-sm border border-slate-100 dark:border-slate-700 overflow-hidden">
+          {/* Winner banner (persisted result) */}
+          {spinResult && (
+            <div className="p-3 border-b border-pink-100 dark:border-pink-900/40 bg-gradient-to-r from-fuchsia-50 to-pink-50 dark:from-fuchsia-900/15 dark:to-pink-900/15">
+              <div className="flex items-start gap-2">
+                <Sparkles className="w-4 h-4 text-pink-500 flex-shrink-0 mt-0.5" />
+                <div className="min-w-0 flex-1">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-pink-600 dark:text-pink-400">Hôm nay ăn</p>
+                  <p className="text-sm font-semibold text-slate-800 dark:text-slate-100 break-words">{spinResult.restaurant_name}</p>
+                  {spinResult.restaurant_note && (
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 break-words mt-0.5">{spinResult.restaurant_note}</p>
+                  )}
+                  <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-0.5">
+                    Quay bởi <span className="font-semibold text-slate-600 dark:text-slate-300">{spinResult.spun_by}</span> · {formatSpunAt(spinResult.spun_at)}
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Header row with spin button */}
           <div className="flex items-center justify-between gap-2 p-3 border-b border-slate-100 dark:border-slate-700">
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Vote những quán bạn muốn hôm nay — quay số sẽ ưu tiên quán nhiều vote hơn.
             </p>
-            <button
-              type="button"
-              onClick={() => setSpinOpen(true)}
-              disabled={!canSpin}
-              className="inline-flex items-center gap-1.5 text-sm bg-gradient-to-r from-fuchsia-500 to-pink-500 hover:from-fuchsia-600 hover:to-pink-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold px-3.5 py-2 rounded-xl transition-all duration-200 cursor-pointer shadow-md shadow-pink-200 dark:shadow-pink-900/40 hover:shadow-pink-300 hover:-translate-y-0.5 flex-shrink-0"
-            >
-              <Dice5 className="w-4 h-4" />
-              Quay
-            </button>
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              <button
+                type="button"
+                onClick={handleRefresh}
+                disabled={refreshing}
+                aria-label="Làm mới danh sách và vote"
+                title="Làm mới"
+                className="w-9 h-9 flex items-center justify-center rounded-xl text-slate-500 dark:text-slate-400 hover:bg-slate-100 hover:text-teal-600 dark:hover:bg-slate-700 dark:hover:text-teal-400 border border-slate-200 dark:border-slate-600 transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                <RefreshCw className={`w-4 h-4 ${refreshing ? 'animate-spin' : ''}`} />
+              </button>
+              <button
+                type="button"
+                onClick={handleOpenSpin}
+                disabled={!canSpin}
+                className="inline-flex items-center gap-1.5 text-sm bg-gradient-to-r from-fuchsia-500 to-pink-500 hover:from-fuchsia-600 hover:to-pink-600 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold px-3.5 py-2 rounded-xl transition-all duration-200 cursor-pointer shadow-md shadow-pink-200 dark:shadow-pink-900/40 hover:shadow-pink-300 hover:-translate-y-0.5"
+              >
+                <Dice5 className="w-4 h-4" />
+                {spinResult ? 'Quay lại' : 'Quay'}
+              </button>
+            </div>
           </div>
 
-          {/* Vote error toast */}
-          {voteError && (
+          {/* Toast */}
+          {toast && (
             <div className="px-3 py-2 text-xs font-medium text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border-b border-amber-100 dark:border-amber-800/50">
-              {voteError}
+              {toast}
             </div>
           )}
 
@@ -163,6 +223,9 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
       {spinOpen && (
         <SpinWheelModal
           items={items}
+          today={today}
+          currentUser={currentUser}
+          onSaved={refetch}
           onClose={() => setSpinOpen(false)}
         />
       )}
@@ -391,7 +454,19 @@ function EditRestaurantForm({ restaurant, onCancel, onSaved }: { restaurant: Res
 
 // ─── Spin modal ───────────────────────────────────────────────────────────────
 
-function SpinWheelModal({ items, onClose }: { items: RestaurantWithVotes[]; onClose: () => void }) {
+function SpinWheelModal({
+  items,
+  today,
+  currentUser,
+  onSaved,
+  onClose,
+}: {
+  items: RestaurantWithVotes[]
+  today: string
+  currentUser: string
+  onSaved: () => void
+  onClose: () => void
+}) {
   // Nếu có quán được upvote → chỉ quay trong nhóm đó; không có vote nào → quay toàn bộ.
   const voted = items.filter(r => r.voters.length > 0)
   const pool = voted.length > 0 ? voted : items
@@ -399,6 +474,7 @@ function SpinWheelModal({ items, onClose }: { items: RestaurantWithVotes[]; onCl
   const [phase, setPhase] = useState<'idle' | 'spinning' | 'done'>('idle')
   const [display, setDisplay] = useState<string>(pool[0]?.name ?? '')
   const [winner, setWinner] = useState<RestaurantWithVotes | null>(null)
+  const [saveError, setSaveError] = useState('')
   const timerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -410,6 +486,7 @@ function SpinWheelModal({ items, onClose }: { items: RestaurantWithVotes[]; onCl
     const winnerItem = pickWeighted(pool)
     setPhase('spinning')
     setWinner(null)
+    setSaveError('')
 
     const totalDuration = 2800
     let elapsed = 0
@@ -423,6 +500,10 @@ function SpinWheelModal({ items, onClose }: { items: RestaurantWithVotes[]; onCl
         setDisplay(winnerItem.name)
         setWinner(winnerItem)
         setPhase('done')
+        // Persist winner (upsert theo ngày). Chạy async, không block UI.
+        saveSpinResult(today, winnerItem.id, currentUser)
+          .then(() => onSaved())
+          .catch(() => setSaveError('Không lưu được kết quả — thử quay lại nhé'))
         return
       }
       delay = Math.min(360, delay * 1.09)
@@ -510,8 +591,17 @@ function SpinWheelModal({ items, onClose }: { items: RestaurantWithVotes[]; onCl
                           Vote bởi: {winner.voters.join(', ')}
                         </p>
                       )}
+                      <p className="text-[11px] text-teal-600 dark:text-teal-400 mt-1 font-medium">
+                        ✓ Đã lưu — mọi người sẽ thấy kết quả này.
+                      </p>
                     </div>
                   </div>
+                </div>
+              )}
+
+              {saveError && (
+                <div className="mt-3 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800/50 text-xs font-medium text-amber-700 dark:text-amber-300">
+                  {saveError}
                 </div>
               )}
             </>

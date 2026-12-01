@@ -55,6 +55,14 @@ export interface RestaurantWithVotes extends Restaurant {
   voters: string[]  // names of members who upvoted for the active vote_date
 }
 
+export interface SpinResult {
+  restaurant_id: string
+  restaurant_name: string
+  restaurant_note: string | null
+  spun_by: string
+  spun_at: string  // ISO timestamp
+}
+
 export interface DebtGroup {
   debtor: string
   creditor: string
