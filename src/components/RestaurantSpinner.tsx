@@ -84,6 +84,14 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
 
   const totalVotes = items.reduce((s, r) => s + r.voters.length, 0)
   const totalDownvotes = items.reduce((s, r) => s + r.downvoters.length, 0)
+  const voterCount = (() => {
+    const s = new Set<string>()
+    for (const r of items) {
+      for (const v of r.voters) s.add(v)
+      for (const v of r.downvoters) s.add(v)
+    }
+    return s.size
+  })()
   const canSpin = items.length >= 2
 
   async function toggleVote(r: RestaurantWithVotes) {
@@ -132,6 +140,14 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
               🏆 {spinResult.restaurant_name}
             </span>
           )}
+          {voterCount > 0 && (
+            <span
+              className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 px-2 py-0.5 rounded-full flex-shrink-0"
+              title="Số người đã vote (sẽ đi ăn)"
+            >
+              {voterCount} người
+            </span>
+          )}
           {totalVotes > 0 && (
             <span className="text-[11px] font-semibold text-teal-600 dark:text-teal-400 bg-teal-50 dark:bg-teal-900/30 px-2 py-0.5 rounded-full flex-shrink-0">
               {totalVotes} vote
@@ -139,7 +155,7 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
           )}
           {totalDownvotes > 0 && (
             <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 px-2 py-0.5 rounded-full flex-shrink-0">
-              −{totalDownvotes}
+              −{totalDownvotes} vote
             </span>
           )}
         </div>
@@ -225,7 +241,7 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
               <p className="text-xs text-slate-400 dark:text-slate-500 mt-1">Thêm quán đầu tiên ở bên dưới</p>
             </div>
           ) : (
-            <ul className="divide-y divide-slate-100 dark:divide-slate-700">
+            <ul className="grid grid-cols-1 sm:grid-cols-2">
               {sorted.map(r => (
                 <RestaurantRow
                   key={r.id}
@@ -314,14 +330,14 @@ function RestaurantRow({ restaurant, currentUser, editing, onToggleVote, onToggl
 
   if (editing) {
     return (
-      <li className="p-3">
+      <li className="p-3 border-b border-slate-100 dark:border-slate-700 sm:col-span-2">
         <EditRestaurantForm restaurant={restaurant} onCancel={onCancelEdit} onSaved={onSaved} />
       </li>
     )
   }
 
   return (
-    <li className="p-3 flex items-start gap-2.5">
+    <li className="p-3 flex items-start gap-2.5 border-b border-slate-100 dark:border-slate-700 sm:odd:border-r sm:odd:border-r-slate-100 dark:sm:odd:border-r-slate-700">
       <div className="flex flex-col gap-1 flex-shrink-0">
         <button
           type="button"
