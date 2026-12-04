@@ -735,13 +735,22 @@ function SpinWheelModal({
 // ─── Info modal (giải thích weighted random) ──────────────────────────────────
 
 function InfoModal({ items, onClose }: { items: RestaurantWithVotes[]; onClose: () => void }) {
+  // Sort vé desc → up desc → tên asc. Hiện tất cả quán có vote để tránh
+  // dữ liệu minh hoạ lệch với thực tế (không slice).
   const realData = items
     .filter(r => r.voters.length > 0 || r.downvoters.length > 0)
     .map(r => ({ name: r.name, up: r.voters.length, down: r.downvoters.length }))
+    .sort((a, b) => {
+      const ta = Math.max(0, a.up - a.down)
+      const tb = Math.max(0, b.up - b.down)
+      if (tb !== ta) return tb - ta
+      if (b.up !== a.up) return b.up - a.up
+      return a.name.localeCompare(b.name, 'vi')
+    })
 
   const hasReal = realData.length > 0
   const demo = hasReal
-    ? realData.slice(0, 5)
+    ? realData
     : [
         { name: 'Phúc Lộc Thọ', up: 3, down: 0 },
         { name: 'Hạ Long', up: 2, down: 1 },
