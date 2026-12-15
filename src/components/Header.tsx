@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { Moon, Sun, Users, UserCircle2, Check, X } from 'lucide-react'
-import MemberName from './MemberName'
+import MemberName, { InactiveTag, activeFirst } from './MemberName'
 import type { Member } from '../types'
 import type { SeasonPreset } from '../lib/season'
 
@@ -120,7 +120,7 @@ export default function Header({ season, dark, onToggleDark, onOpenMembers, memb
                   Bạn là ai?
                 </div>
                 <div className="max-h-52 overflow-y-auto">
-                  {members.map(m => (
+                  {activeFirst(members).map(m => (
                     <button
                       key={m.id}
                       type="button"
@@ -132,6 +132,7 @@ export default function Header({ season, dark, onToggleDark, onOpenMembers, memb
                         : <span className="w-3.5 h-3.5 flex-shrink-0" />
                       }
                       <span className="truncate"><MemberName name={m.name} /></span>
+                      {!m.is_active && <InactiveTag />}
                     </button>
                   ))}
                 </div>

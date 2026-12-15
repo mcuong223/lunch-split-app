@@ -21,6 +21,19 @@ function subscribe(l: () => void) {
 
 const getMember = (name: string) => byName.get(name.toLowerCase())
 
+export function InactiveTag() {
+  return (
+    <span className="flex-shrink-0 text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-600">
+      Đã nghỉ
+    </span>
+  )
+}
+
+// Member đã nghỉ xếp cuối danh sách chọn
+export function activeFirst(members: Member[]): Member[] {
+  return [...members].sort((a, b) => Number(b.is_active) - Number(a.is_active))
+}
+
 interface Props {
   name: string
   className?: string
@@ -48,7 +61,10 @@ export default function MemberName({ name, className, children }: Props) {
           style={{ left: Math.max(8, pos.x), top: pos.y }}
           className="fixed z-[100] w-40 p-2.5 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg pointer-events-none text-left"
         >
-          <div className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{member.name}</div>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">{member.name}</span>
+            {!member.is_active && <InactiveTag />}
+          </div>
           <div className="mt-1 flex items-center gap-1 text-[11px] text-pink-600 dark:text-pink-400">
             <Smartphone className="w-3 h-3 flex-shrink-0" />
             {member.momo_phone ?? <span className="italic text-slate-400">Chưa có SĐT MoMo</span>}

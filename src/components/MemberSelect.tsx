@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronDown, Plus, Check, Loader2 } from 'lucide-react'
-import MemberName from './MemberName'
+import MemberName, { InactiveTag, activeFirst } from './MemberName'
 import { createMember } from '../lib/supabase'
 import type { Member } from '../types'
 
@@ -54,7 +54,7 @@ export default function MemberSelect({
     setIsOpen(true)
   }
 
-  const filtered = members.filter(m =>
+  const filtered = activeFirst(members).filter(m =>
     m.name.toLowerCase().includes(inputValue.toLowerCase())
   )
   const hasExactMatch = members.some(
@@ -127,6 +127,7 @@ export default function MemberSelect({
                 {value === m.name && <Check className="w-3.5 h-3.5 text-teal-500 flex-shrink-0" />}
                 {value !== m.name && <span className="w-3.5 h-3.5 flex-shrink-0" />}
                 <span className="truncate"><MemberName name={m.name} /></span>
+                {!m.is_active && <InactiveTag />}
               </button>
             ))}
           </div>

@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react'
-import { X, Plus, Upload, Smartphone, QrCode, Trash2, Loader2, Check, Pencil } from 'lucide-react'
-import MemberName from './MemberName'
-import { createMember, updateMember, deleteMember, uploadQrCode } from '../lib/supabase'
+import { X, Plus, Upload, Smartphone, QrCode, Trash2, Loader2, Check, Pencil, UserX, UserCheck } from 'lucide-react'
+import MemberName, { InactiveTag, activeFirst } from './MemberName'
+import { createMember, updateMember, renameMember, deleteMember, uploadQrCode } from '../lib/supabase'
 import { useMemberSpending } from '../hooks/useMemberSpending'
 import { monthlyAverage, formatMonthly, formatFirstDate } from '../lib/spendingStats'
 import type { Member, MemberSpending } from '../types'
@@ -10,12 +10,13 @@ interface Props {
   members: Member[]
   onClose: () => void
   onChanged: () => void
+  onRenamed: (oldName: string, newName: string) => void
 }
 
 const inputCls = 'w-full border-2 border-slate-100 dark:border-slate-600 hover:border-teal-200 dark:hover:border-teal-600 focus:border-teal-400 dark:focus:border-teal-500 rounded-xl px-3 py-2.5 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-500 bg-slate-50/50 dark:bg-slate-700/50 focus:bg-white dark:focus:bg-slate-700 transition-all duration-150 focus:outline-none'
 
 // ─── Add member row ───────────────────────────────────────────────────────────
-function AddMemberRow({ onAdded }: { onAdded: (m: Member) => void }) {
+function AddMemberRow({ onAdded }: { onAdded: () => void }) {
   const [name, setName] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -24,8 +25,8 @@ function AddMemberRow({ onAdded }: { onAdded: (m: Member) => void }) {
     if (!name.trim()) return
     setLoading(true); setError('')
     try {
-      const m = await createMember(name.trim())
-      onAdded(m)
+      await createMember(name.trim())
+      onAdded()
       setName('')
     } catch {
       setError('Tên đã tồn tại hoặc có lỗi xảy ra.')
@@ -61,10 +62,18 @@ function AddMemberRow({ onAdded }: { onAdded: (m: Member) => void }) {
 }
 
 // ─── Single member card ───────────────────────────────────────────────────────
-function MemberCard({ member, spending, onChanged }: { member: Member; spending: MemberSpending | undefined; onChanged: () => void }) {
+function MemberCard({ member, spending, onChanged, onRenamed }: {
+  member: Member
+  spending: MemberSpending | undefined
+  onChanged: () => void
+  onRenamed: (oldName: string, newName: string) => void
+}) {
   const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(member.name)
   const [momo, setMomo] = useState(member.momo_phone ?? '')
   const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [toggling, setToggling] = useState(false)
   const [uploading, setUploading] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [showQr, setShowQr] = useState(false)
@@ -72,13 +81,38 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
   const fileInputRef = useRef<HTMLInputElement>(null)
 
   async function handleSave() {
-    setSaving(true)
+    const newName = name.trim()
+    if (!newName) { setError('Tên không được để trống.'); return }
+    setSaving(true); setError('')
     try {
+      if (newName !== member.name) {
+        await renameMember(member.id, newName)
+        onRenamed(member.name, newName)
+      }
       await updateMember(member.id, { momo_phone: momo.trim() || null })
       onChanged()
       setEditing(false)
+    } catch {
+      setError('Tên đã tồn tại hoặc có lỗi xảy ra.')
     } finally {
       setSaving(false)
+    }
+  }
+
+  function handleCancel() {
+    setEditing(false)
+    setError('')
+    setName(member.name)
+    setMomo(member.momo_phone ?? '')
+  }
+
+  async function handleToggleActive() {
+    setToggling(true)
+    try {
+      await updateMember(member.id, { is_active: !member.is_active })
+      onChanged()
+    } finally {
+      setToggling(false)
     }
   }
 
@@ -110,15 +144,18 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
 
   return (
     <>
-      <div className="bg-white dark:bg-slate-800 rounded-2xl card-shadow p-4">
+      <div className={`bg-white dark:bg-slate-800 rounded-2xl card-shadow p-4 ${member.is_active ? '' : 'opacity-60'}`}>
         {/* Header */}
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white font-bold text-sm flex-shrink-0">
+            <div className={`w-9 h-9 rounded-xl bg-gradient-to-br ${member.is_active ? 'from-teal-400 to-teal-600' : 'from-slate-300 to-slate-400 dark:from-slate-500 dark:to-slate-600'} flex items-center justify-center text-white font-bold text-sm flex-shrink-0`}>
               {member.name[0]?.toUpperCase()}
             </div>
             <div className="min-w-0">
-              <div className="font-bold text-slate-800 dark:text-slate-100 truncate"><MemberName name={member.name} /></div>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-bold text-slate-800 dark:text-slate-100 truncate"><MemberName name={member.name} /></span>
+                {!member.is_active && <InactiveTag />}
+              </div>
               {spending ? (
                 <>
                   <div className="text-[11px] text-slate-400 dark:text-slate-500 leading-tight mt-0.5">
@@ -138,11 +175,23 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
           <div className="flex items-center gap-1">
             <button
               type="button"
-              onClick={() => setEditing(e => !e)}
+              onClick={() => (editing ? handleCancel() : setEditing(true))}
               className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-teal-600 hover:bg-teal-50 dark:hover:bg-teal-900/30 transition-colors cursor-pointer"
               aria-label="Chỉnh sửa"
             >
               <Pencil className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={handleToggleActive}
+              disabled={toggling}
+              className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-900/20 transition-colors cursor-pointer"
+              aria-label={member.is_active ? 'Đánh dấu đã nghỉ' : 'Kích hoạt lại'}
+              title={member.is_active ? 'Đánh dấu đã nghỉ' : 'Kích hoạt lại'}
+            >
+              {toggling
+                ? <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                : member.is_active ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
             </button>
             <button
               type="button"
@@ -185,6 +234,21 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
         {/* Edit form */}
         {editing && (
           <div className="space-y-3 mt-1">
+            <div>
+              <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1.5">
+                Tên
+              </label>
+              <input
+                value={name}
+                onChange={e => { setName(e.target.value); setError('') }}
+                placeholder="Tên thành viên"
+                className={inputCls}
+              />
+              {name.trim() && name.trim() !== member.name && (
+                <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">Tên trong các bữa ăn cũ cũng sẽ được đổi theo.</p>
+              )}
+            </div>
+
             <div>
               <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wide mb-1.5">
                 SĐT MoMo
@@ -230,12 +294,14 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
               </div>
             </div>
 
+            {error && <p className="text-xs text-red-500">{error}</p>}
+
             <div className="flex justify-end gap-2 pt-1">
-              <button type="button" onClick={() => { setEditing(false); setMomo(member.momo_phone ?? '') }}
+              <button type="button" onClick={handleCancel}
                 className="px-3 py-1.5 text-sm text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 font-medium cursor-pointer transition-colors">
                 Huỷ
               </button>
-              <button type="button" onClick={handleSave} disabled={saving}
+              <button type="button" onClick={handleSave} disabled={saving || !name.trim()}
                 className="inline-flex items-center gap-1.5 px-4 py-1.5 bg-gradient-to-r from-teal-500 to-teal-600 hover:from-teal-600 hover:to-teal-700 disabled:opacity-50 text-white text-sm font-semibold rounded-lg transition-all cursor-pointer">
                 {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
                 Lưu
@@ -271,18 +337,14 @@ function MemberCard({ member, spending, onChanged }: { member: Member; spending:
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
-export default function MembersScreen({ members: initialMembers, onClose, onChanged }: Props) {
-  const [members, setMembers] = useState<Member[]>(initialMembers)
+export default function MembersScreen({ members: allMembers, onClose, onChanged, onRenamed }: Props) {
+  const members = activeFirst(allMembers)
+  const inactiveCount = members.filter(m => !m.is_active).length
   const [spendingKey, setSpendingKey] = useState(0)
   const { entries: spending, loading: spendingLoading } = useMemberSpending(spendingKey)
 
   const spendingByName = new Map(spending.map(s => [s.name, s]))
   const grandTotal = spending.reduce((sum, s) => sum + s.total, 0)
-
-  function handleAdded(m: Member) {
-    setMembers(prev => [...prev, m].sort((a, b) => a.name.localeCompare(b.name)))
-    onChanged()
-  }
 
   function handleChanged() {
     setSpendingKey(k => k + 1)
@@ -304,6 +366,7 @@ export default function MembersScreen({ members: initialMembers, onClose, onChan
           <h1 className="text-base font-bold text-slate-800 dark:text-slate-100">Quản lý thành viên</h1>
           <p className="text-xs text-slate-400 dark:text-slate-500">
             {members.length} thành viên
+            {inactiveCount > 0 && <> ({inactiveCount} đã nghỉ)</>}
             {!spendingLoading && grandTotal > 0 && (
               <> · Tổng đã ăn <span className="font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{grandTotal.toLocaleString('vi-VN')}đ</span></>
             )}
@@ -324,7 +387,7 @@ export default function MembersScreen({ members: initialMembers, onClose, onChan
             </div>
           ) : (
             members.map(m => (
-              <MemberCard key={m.id} member={m} spending={spendingByName.get(m.name)} onChanged={handleChanged} />
+              <MemberCard key={m.id} member={m} spending={spendingByName.get(m.name)} onChanged={handleChanged} onRenamed={onRenamed} />
             ))
           )}
         </div>
@@ -333,7 +396,7 @@ export default function MembersScreen({ members: initialMembers, onClose, onChan
       {/* Add member footer */}
       <div className="bg-white dark:bg-slate-800 border-t border-slate-100 dark:border-slate-700 flex-shrink-0">
         <div className="max-w-xl mx-auto">
-          <AddMemberRow onAdded={handleAdded} />
+          <AddMemberRow onAdded={onChanged} />
         </div>
       </div>
     </div>

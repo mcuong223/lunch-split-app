@@ -55,9 +55,15 @@ export async function createMember(name: string): Promise<Member> {
 
 export async function updateMember(
   id: string,
-  updates: Partial<Pick<Member, 'name' | 'momo_phone' | 'qr_image_url'>>
+  updates: Partial<Pick<Member, 'momo_phone' | 'qr_image_url' | 'is_active'>>
 ): Promise<void> {
   const { error } = await supabase.from('members').update(updates).eq('id', id)
+  if (error) throw error
+}
+
+// Đổi tên phải đi qua RPC để cập nhật luôn tên trong meals/participants/votes
+export async function renameMember(id: string, newName: string): Promise<void> {
+  const { error } = await supabase.rpc('rename_member', { p_id: id, p_new_name: newName.trim() })
   if (error) throw error
 }
 

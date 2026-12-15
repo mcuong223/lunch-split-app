@@ -133,6 +133,11 @@ export default function App() {
           members={members}
           onClose={() => setShowMembers(false)}
           onChanged={refetchMembers}
+          onRenamed={(oldName, newName) => {
+            // Tên cũ nằm trong meals/participants/votes nên phải tải lại các phần đó
+            handleParticipantChanged()
+            if (currentUser.toLowerCase() === oldName.toLowerCase()) setCurrentUser(newName)
+          }}
         />
       )}
     </div>

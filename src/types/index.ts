@@ -27,6 +27,7 @@ export interface Member {
   name: string
   momo_phone: string | null
   qr_image_url: string | null
+  is_active: boolean
   created_at: string
 }
 
