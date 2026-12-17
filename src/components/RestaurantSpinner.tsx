@@ -51,8 +51,11 @@ function makeManaHelpers(
     for (const v of r.voters) upCount.set(v, (upCount.get(v) ?? 0) + 1)
     for (const v of r.downvoters) downCount.set(v, (downCount.get(v) ?? 0) + 1)
   }
-  const upManaOf: PerVoterManaFn = v => upvoteMana / (upCount.get(v) || 1)
-  const downManaOf: PerVoterManaFn = v => downvoteMana / (downCount.get(v) || 1)
+  // Round tại per-voter level để mana_quán = Σ chip đúng từng mana — tránh lệch
+  // do round 2 lần (vd: 3 chip hiển thị 8 nhưng total hiển thị 25 thay vì 24).
+  // Mất tối đa ~1 mana/người do rounding — không ảnh hưởng vòng quay.
+  const upManaOf: PerVoterManaFn = v => Math.round(upvoteMana / (upCount.get(v) || 1))
+  const downManaOf: PerVoterManaFn = v => Math.round(downvoteMana / (downCount.get(v) || 1))
   const manaOf: ManaFn = r => {
     let up = 0
     for (const v of r.voters) up += upManaOf(v)
@@ -853,8 +856,8 @@ function InfoModal({
     }
     rows = demoItems.map(r => {
       let up = 0, down = 0
-      for (const v of r.voters) up += upvoteMana / (upCount.get(v) || 1)
-      for (const v of r.downvoters) down += downvoteMana / (downCount.get(v) || 1)
+      for (const v of r.voters) up += Math.round(upvoteMana / (upCount.get(v) || 1))
+      for (const v of r.downvoters) down += Math.round(downvoteMana / (downCount.get(v) || 1))
       return { name: r.name, up: r.voters.length, down: r.downvoters.length, mana: Math.max(0, up - down) }
     })
   }
