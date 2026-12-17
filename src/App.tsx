@@ -8,6 +8,7 @@ import DebtSummary from './components/DebtSummary'
 import HallOfFame from './components/HallOfFame'
 import Highlights from './components/Highlights'
 import MembersScreen from './components/MembersScreen'
+import SettingsScreen from './components/SettingsScreen'
 import RestaurantSpinner from './components/RestaurantSpinner'
 import { useOverdueCount } from './hooks/useParticipants'
 import { useMembers } from './hooks/useMembers'
@@ -15,6 +16,7 @@ import { useDebtSummary } from './hooks/useDebtSummary'
 import { useMemberSpending } from './hooks/useMemberSpending'
 import { useDarkMode } from './hooks/useDarkMode'
 import { useIdentity } from './hooks/useIdentity'
+import { useUpvoteLimit } from './hooks/useAppSettings'
 import { primeMemberCache } from './components/MemberName'
 import SeasonDecor from './components/SeasonDecor'
 import { useSeason } from './hooks/useSeason'
@@ -31,6 +33,7 @@ export default function App() {
   const [mealAddedKey, setMealAddedKey] = useState(0)
   const [debtKey, setDebtKey] = useState(0)
   const [showMembers, setShowMembers] = useState(false)
+  const [showSettings, setShowSettings] = useState(false)
   const historyRef = useRef<HTMLElement>(null)
 
   const season = useSeason()
@@ -41,6 +44,7 @@ export default function App() {
   useEffect(() => { primeMemberCache(members) }, [members])
   const { groups: debtGroups, loading: debtLoading } = useDebtSummary(debtKey)
   const { entries: spending } = useMemberSpending(mealAddedKey)
+  const { limit: upvoteLimit, refetch: refetchUpvoteLimit } = useUpvoteLimit()
 
   const d = new Date()
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -78,7 +82,7 @@ export default function App() {
   return (
     <div className={`min-h-screen isolate ${season.pageBg}`}>
       <SeasonDecor season={season} />
-      <Header season={season} dark={dark} onToggleDark={toggleDark} onOpenMembers={() => setShowMembers(true)} members={members} currentUser={currentUser} onChangeUser={setCurrentUser} />
+      <Header season={season} dark={dark} onToggleDark={toggleDark} onOpenMembers={() => setShowMembers(true)} onOpenSettings={() => setShowSettings(true)} members={members} currentUser={currentUser} onChangeUser={setCurrentUser} />
       <OverdueIndicator count={overdueCount} onScrollToHistory={scrollToHistory} />
       <div className="relative max-w-xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-16">
         <div className="lg:flex lg:gap-8 lg:items-start">
@@ -87,7 +91,7 @@ export default function App() {
           <div className="lg:flex-1 min-w-0">
             <Highlights />
             <HallOfFame groups={debtGroups} spending={spending} currentUser={currentUser} />
-            <RestaurantSpinner today={today} currentUser={currentUser} />
+            <RestaurantSpinner today={today} currentUser={currentUser} upvoteLimit={upvoteLimit} />
             <TodaySection
               today={today}
               members={members}
@@ -138,6 +142,14 @@ export default function App() {
             handleParticipantChanged()
             if (currentUser.toLowerCase() === oldName.toLowerCase()) setCurrentUser(newName)
           }}
+        />
+      )}
+
+      {showSettings && (
+        <SettingsScreen
+          upvoteLimit={upvoteLimit}
+          onClose={() => setShowSettings(false)}
+          onChanged={refetchUpvoteLimit}
         />
       )}
     </div>

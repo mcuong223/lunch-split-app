@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react'
-import { Moon, Sun, Users, UserCircle2, Check, X } from 'lucide-react'
+import { Moon, Sun, Users, UserCircle2, Check, X, Settings } from 'lucide-react'
 import MemberName, { InactiveTag, activeFirst } from './MemberName'
 import type { Member } from '../types'
 import type { SeasonPreset } from '../lib/season'
@@ -9,12 +9,13 @@ interface Props {
   dark: boolean
   onToggleDark: () => void
   onOpenMembers: () => void
+  onOpenSettings: () => void
   members: Member[]
   currentUser: string
   onChangeUser: (name: string) => void
 }
 
-export default function Header({ season, dark, onToggleDark, onOpenMembers, members, currentUser, onChangeUser }: Props) {
+export default function Header({ season, dark, onToggleDark, onOpenMembers, onOpenSettings, members, currentUser, onChangeUser }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
@@ -148,6 +149,15 @@ export default function Header({ season, dark, onToggleDark, onOpenMembers, memb
           >
             <Users className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Thành viên</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Cài đặt"
+            className="w-8 h-8 flex items-center justify-center rounded-xl bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition-colors duration-150 cursor-pointer"
+          >
+            <Settings className="w-4 h-4" />
           </button>
 
           <button

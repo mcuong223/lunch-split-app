@@ -21,6 +21,7 @@ function formatSpunAt(iso: string): string {
 interface Props {
   today: string
   currentUser: string
+  upvoteLimit: number | null  // null = không giới hạn
 }
 
 const inputCls = 'w-full border-2 border-slate-100 dark:border-slate-600 hover:border-teal-200 dark:hover:border-teal-600 focus:border-teal-400 dark:focus:border-teal-500 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-500 bg-slate-50/50 dark:bg-slate-700/50 focus:bg-white dark:focus:bg-slate-700 transition-all duration-150 focus:outline-none'
@@ -42,7 +43,7 @@ function pickWeighted(items: RestaurantWithVotes[]): RestaurantWithVotes {
   return items[items.length - 1]
 }
 
-export default function RestaurantSpinner({ today, currentUser }: Props) {
+export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: Props) {
   const { items, spinResult, loading, refetch } = useRestaurants(today)
   const [collapsed, setCollapsed] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -94,9 +95,17 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
   })()
   const canSpin = items.length >= 2
 
+  const myUpvoteCount = currentUser
+    ? items.reduce((s, r) => s + (r.voters.includes(currentUser) ? 1 : 0), 0)
+    : 0
+
   async function toggleVote(r: RestaurantWithVotes) {
     if (!currentUser) { flashToast('Chọn tên bạn ở góc trên để vote'); return }
     const voted = r.voters.includes(currentUser)
+    if (!voted && upvoteLimit !== null && myUpvoteCount >= upvoteLimit) {
+      flashToast(`Đã đạt giới hạn ${upvoteLimit} upvote/ngày. Bỏ bớt quán khác trước nhé.`)
+      return
+    }
     try {
       if (voted) await removeRestaurantVote(r.id, currentUser, today)
       else await addRestaurantVote(r.id, currentUser, today)
@@ -156,6 +165,18 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
           {totalDownvotes > 0 && (
             <span className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-900/30 px-2 py-0.5 rounded-full flex-shrink-0">
               −{totalDownvotes} vote
+            </span>
+          )}
+          {currentUser && upvoteLimit !== null && (
+            <span
+              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums
+                ${myUpvoteCount >= upvoteLimit
+                  ? 'text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/40'
+                  : 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30'
+                }`}
+              title={`Bạn đã dùng ${myUpvoteCount}/${upvoteLimit} upvote hôm nay`}
+            >
+              Bạn {myUpvoteCount}/{upvoteLimit}
             </span>
           )}
         </div>
@@ -290,7 +311,7 @@ export default function RestaurantSpinner({ today, currentUser }: Props) {
         />
       )}
 
-      {infoOpen && <InfoModal items={items} onClose={() => setInfoOpen(false)} />}
+      {infoOpen && <InfoModal items={items} upvoteLimit={upvoteLimit} onClose={() => setInfoOpen(false)} />}
     </section>
   )
 }
@@ -734,7 +755,7 @@ function SpinWheelModal({
 
 // ─── Info modal (giải thích weighted random) ──────────────────────────────────
 
-function InfoModal({ items, onClose }: { items: RestaurantWithVotes[]; onClose: () => void }) {
+function InfoModal({ items, upvoteLimit, onClose }: { items: RestaurantWithVotes[]; upvoteLimit: number | null; onClose: () => void }) {
   // Sort vé desc → up desc → tên asc. Hiện tất cả quán có vote để tránh
   // dữ liệu minh hoạ lệch với thực tế (không slice).
   const realData = items
@@ -886,7 +907,12 @@ function InfoModal({ items, onClose }: { items: RestaurantWithVotes[]; onClose: 
           <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-800/40">
             <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 mb-1">Luật vote</p>
             <ul className="text-xs text-amber-700 dark:text-amber-400 space-y-0.5 list-disc list-inside">
-              <li>Upvote: nhiều quán tuỳ ý, mỗi quán 1 lần / ngày.</li>
+              <li>
+                Upvote: {upvoteLimit === null
+                  ? 'nhiều quán tuỳ ý, mỗi quán 1 lần / ngày.'
+                  : <>tối đa <b>{upvoteLimit} quán / ngày</b> cho mỗi người.</>
+                }
+              </li>
               <li>Downvote: <b>chỉ 1 quán / ngày</b> — bấm sang quán khác sẽ chuyển.</li>
               <li>Kết quả quay lưu theo ngày, mọi người cùng thấy một kết quả.</li>
             </ul>
