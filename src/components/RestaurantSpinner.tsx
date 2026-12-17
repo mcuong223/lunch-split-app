@@ -8,7 +8,7 @@ import {
   updateRestaurant,
   deleteRestaurant,
   saveSpinResult,
-  setRestaurantDownvote,
+  addRestaurantDownvote,
   removeRestaurantDownvote,
 } from '../lib/supabase'
 import type { RestaurantWithVotes } from '../types'
@@ -21,29 +21,50 @@ function formatSpunAt(iso: string): string {
 interface Props {
   today: string
   currentUser: string
-  upvoteLimit: number | null  // null = không giới hạn
+  upvoteMana: number    // ngân sách mana upvote / người / ngày
+  downvoteMana: number  // ngân sách mana downvote / người / ngày
 }
 
 const inputCls = 'w-full border-2 border-slate-100 dark:border-slate-600 hover:border-teal-200 dark:hover:border-teal-600 focus:border-teal-400 dark:focus:border-teal-500 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-500 bg-slate-50/50 dark:bg-slate-700/50 focus:bg-white dark:focus:bg-slate-700 transition-all duration-150 focus:outline-none'
 
-// Score = max(0, upvotes - downvotes). Dùng làm "số vé" cho weighted random.
-function scoreOf(r: RestaurantWithVotes): number {
-  return Math.max(0, r.voters.length - r.downvoters.length)
+// Factory: trả về (quán) → mana của quán. Mỗi người có ngân sách mana cố định,
+// chia đều cho các quán họ vote → càng vote nhiều quán, mỗi quán nhận càng ít.
+// mana_quán = max(0, Σ up_mana − Σ down_mana)
+type ManaFn = (r: RestaurantWithVotes) => number
+
+function makeManaOf(
+  items: RestaurantWithVotes[],
+  upvoteMana: number,
+  downvoteMana: number
+): ManaFn {
+  const upCount = new Map<string, number>()
+  const downCount = new Map<string, number>()
+  for (const r of items) {
+    for (const v of r.voters) upCount.set(v, (upCount.get(v) ?? 0) + 1)
+    for (const v of r.downvoters) downCount.set(v, (downCount.get(v) ?? 0) + 1)
+  }
+  return (r) => {
+    let up = 0
+    for (const v of r.voters) up += upvoteMana / (upCount.get(v) || 1)
+    let down = 0
+    for (const v of r.downvoters) down += downvoteMana / (downCount.get(v) || 1)
+    return Math.max(0, up - down)
+  }
 }
 
-// Weighted pick theo score. Nếu tổng score = 0 → bốc đều.
-function pickWeighted(items: RestaurantWithVotes[]): RestaurantWithVotes {
-  const total = items.reduce((s, r) => s + scoreOf(r), 0)
+// Weighted pick theo mana. Nếu tổng = 0 → bốc đều.
+function pickWeighted(items: RestaurantWithVotes[], manaOf: ManaFn): RestaurantWithVotes {
+  const total = items.reduce((s, r) => s + manaOf(r), 0)
   if (total === 0) return items[Math.floor(Math.random() * items.length)]
   let r = Math.random() * total
   for (const item of items) {
-    r -= scoreOf(item)
+    r -= manaOf(item)
     if (r < 0) return item
   }
   return items[items.length - 1]
 }
 
-export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: Props) {
+export default function RestaurantSpinner({ today, currentUser, upvoteMana, downvoteMana }: Props) {
   const { items, spinResult, loading, refetch } = useRestaurants(today)
   const [collapsed, setCollapsed] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -75,10 +96,12 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
     setSpinOpen(true)
   }
 
-  // Sort: score desc → upvotes desc → name asc
+  const manaOf = makeManaOf(items, upvoteMana, downvoteMana)
+
+  // Sort: mana desc → upvotes desc → name asc
   const sorted = [...items].sort((a, b) => {
-    const sa = scoreOf(a), sb = scoreOf(b)
-    if (sb !== sa) return sb - sa
+    const ma = manaOf(a), mb = manaOf(b)
+    if (mb !== ma) return mb - ma
     if (b.voters.length !== a.voters.length) return b.voters.length - a.voters.length
     return a.name.localeCompare(b.name, 'vi')
   })
@@ -95,17 +118,19 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
   })()
   const canSpin = items.length >= 2
 
-  const myUpvoteCount = currentUser
+  // Mana / 1 vote của currentUser (hiển thị để biết ảnh hưởng đang bị loãng ra sao)
+  const myUpCount = currentUser
     ? items.reduce((s, r) => s + (r.voters.includes(currentUser) ? 1 : 0), 0)
     : 0
+  const myDownCount = currentUser
+    ? items.reduce((s, r) => s + (r.downvoters.includes(currentUser) ? 1 : 0), 0)
+    : 0
+  const myUpPer = myUpCount > 0 ? Math.round(upvoteMana / myUpCount) : upvoteMana
+  const myDownPer = myDownCount > 0 ? Math.round(downvoteMana / myDownCount) : downvoteMana
 
   async function toggleVote(r: RestaurantWithVotes) {
     if (!currentUser) { flashToast('Chọn tên bạn ở góc trên để vote'); return }
     const voted = r.voters.includes(currentUser)
-    if (!voted && upvoteLimit !== null && myUpvoteCount >= upvoteLimit) {
-      flashToast(`Đã đạt giới hạn ${upvoteLimit} upvote/ngày. Bỏ bớt quán khác trước nhé.`)
-      return
-    }
     try {
       if (voted) await removeRestaurantVote(r.id, currentUser, today)
       else await addRestaurantVote(r.id, currentUser, today)
@@ -117,16 +142,10 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
 
   async function toggleDownvote(r: RestaurantWithVotes) {
     if (!currentUser) { flashToast('Chọn tên bạn ở góc trên để downvote'); return }
-    const alreadyHere = r.downvoters.includes(currentUser)
+    const downvoted = r.downvoters.includes(currentUser)
     try {
-      if (alreadyHere) {
-        await removeRestaurantDownvote(currentUser, today)
-      } else {
-        // Upsert theo (voter_name, vote_date) — tự chuyển downvote nếu đã có.
-        const switching = items.some(x => x.id !== r.id && x.downvoters.includes(currentUser))
-        await setRestaurantDownvote(r.id, currentUser, today)
-        if (switching) flashToast(`Đã chuyển downvote sang "${r.name}"`)
-      }
+      if (downvoted) await removeRestaurantDownvote(r.id, currentUser, today)
+      else await addRestaurantDownvote(r.id, currentUser, today)
       refetch()
     } catch {
       flashToast('Có lỗi khi downvote, thử lại nhé')
@@ -167,16 +186,17 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
               −{totalDownvotes} vote
             </span>
           )}
-          {currentUser && upvoteLimit !== null && (
+          {currentUser && (myUpCount > 0 || myDownCount > 0) && (
             <span
-              className={`text-[11px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums
-                ${myUpvoteCount >= upvoteLimit
-                  ? 'text-rose-700 dark:text-rose-300 bg-rose-100 dark:bg-rose-900/40'
-                  : 'text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30'
-                }`}
-              title={`Bạn đã dùng ${myUpvoteCount}/${upvoteLimit} upvote hôm nay`}
+              className="text-[11px] font-semibold px-2 py-0.5 rounded-full flex-shrink-0 tabular-nums text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30"
+              title={
+                `Bạn: ${myUpCount} upvote (mỗi quán nhận ${myUpPer} mana)` +
+                (myDownCount > 0 ? ` · ${myDownCount} downvote (mỗi quán −${myDownPer} mana)` : '')
+              }
             >
-              Bạn {myUpvoteCount}/{upvoteLimit}
+              Bạn
+              {myUpCount > 0 && <> ·&nbsp;↑{myUpPer}</>}
+              {myDownCount > 0 && <> ·&nbsp;↓{myDownPer}</>}
             </span>
           )}
         </div>
@@ -210,7 +230,7 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
           {/* Header row with spin button */}
           <div className="flex items-center justify-between gap-2 p-3 border-b border-slate-100 dark:border-slate-700">
             <p className="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1">
-              <span>Vote quán muốn hôm nay — quay số ưu tiên quán nhiều vote hơn.</span>
+              <span>Mỗi người có {upvoteMana} mana upvote &amp; {downvoteMana} mana downvote/ngày, chia đều cho quán đã vote.</span>
               <button
                 type="button"
                 onClick={() => setInfoOpen(true)}
@@ -267,6 +287,7 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
                 <RestaurantRow
                   key={r.id}
                   restaurant={r}
+                  mana={manaOf(r)}
                   currentUser={currentUser}
                   editing={editingId === r.id}
                   onToggleVote={() => toggleVote(r)}
@@ -304,6 +325,7 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
       {spinOpen && (
         <SpinWheelModal
           items={items}
+          manaOf={manaOf}
           today={today}
           currentUser={currentUser}
           onSaved={refetch}
@@ -311,7 +333,15 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
         />
       )}
 
-      {infoOpen && <InfoModal items={items} upvoteLimit={upvoteLimit} onClose={() => setInfoOpen(false)} />}
+      {infoOpen && (
+        <InfoModal
+          items={items}
+          manaOf={manaOf}
+          upvoteMana={upvoteMana}
+          downvoteMana={downvoteMana}
+          onClose={() => setInfoOpen(false)}
+        />
+      )}
     </section>
   )
 }
@@ -320,6 +350,7 @@ export default function RestaurantSpinner({ today, currentUser, upvoteLimit }: P
 
 interface RowProps {
   restaurant: RestaurantWithVotes
+  mana: number
   currentUser: string
   editing: boolean
   onToggleVote: () => void
@@ -330,13 +361,13 @@ interface RowProps {
   onDeleted: () => void
 }
 
-function RestaurantRow({ restaurant, currentUser, editing, onToggleVote, onToggleDownvote, onStartEdit, onCancelEdit, onSaved, onDeleted }: RowProps) {
+function RestaurantRow({ restaurant, mana, currentUser, editing, onToggleVote, onToggleDownvote, onStartEdit, onCancelEdit, onSaved, onDeleted }: RowProps) {
   const [deleting, setDeleting] = useState(false)
   const voted = Boolean(currentUser) && restaurant.voters.includes(currentUser)
   const downvoted = Boolean(currentUser) && restaurant.downvoters.includes(currentUser)
   const upCount = restaurant.voters.length
   const downCount = restaurant.downvoters.length
-  const score = Math.max(0, upCount - downCount)
+  const manaRounded = Math.round(mana)
 
   async function handleDelete() {
     if (!window.confirm(`Xoá "${restaurant.name}"?`)) return
@@ -376,8 +407,8 @@ function RestaurantRow({ restaurant, currentUser, editing, onToggleVote, onToggl
         <button
           type="button"
           onClick={onToggleDownvote}
-          aria-label={downvoted ? 'Bỏ downvote' : 'Downvote (1 lần/ngày)'}
-          title={downvoted ? 'Bỏ downvote' : 'Downvote (1 lần/ngày)'}
+          aria-label={downvoted ? 'Bỏ downvote' : 'Downvote'}
+          title={downvoted ? 'Bỏ downvote' : 'Downvote (mana chia đều cho các quán bị downvote)'}
           className={`inline-flex items-center justify-center gap-1 px-2 py-1 rounded-lg text-xs font-bold tabular-nums transition-all duration-150 cursor-pointer border
             ${downvoted
               ? 'bg-rose-500 text-white border-rose-500 shadow-sm shadow-rose-200 dark:shadow-rose-900 hover:bg-rose-600'
@@ -396,10 +427,10 @@ function RestaurantRow({ restaurant, currentUser, editing, onToggleVote, onToggl
           </p>
           {(upCount > 0 || downCount > 0) && (
             <span
-              className={`flex-shrink-0 text-[10px] font-bold tabular-nums ${score > 0 ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`}
-              title="Điểm = upvote − downvote (min 0)"
+              className={`flex-shrink-0 text-[10px] font-bold tabular-nums ${manaRounded > 0 ? 'text-teal-600 dark:text-teal-400' : 'text-slate-400 dark:text-slate-500'}`}
+              title="Mana = Σ up_mana − Σ down_mana (min 0). Mỗi người có ngân sách mana chia đều cho quán đã vote."
             >
-              {score} vé
+              {manaRounded} mana
             </span>
           )}
         </div>
@@ -583,20 +614,22 @@ function EditRestaurantForm({ restaurant, onCancel, onSaved }: { restaurant: Res
 
 function SpinWheelModal({
   items,
+  manaOf,
   today,
   currentUser,
   onSaved,
   onClose,
 }: {
   items: RestaurantWithVotes[]
+  manaOf: ManaFn
   today: string
   currentUser: string
   onSaved: () => void
   onClose: () => void
 }) {
-  // Score = max(0, up - down). Có quán nào score > 0 → chỉ quay trong nhóm đó;
-  // tất cả 0 (hoặc bị downvote triệt tiêu hết) → quay đều toàn bộ.
-  const qualified = items.filter(r => scoreOf(r) > 0)
+  // Có quán nào mana > 0 → chỉ quay trong nhóm đó. Tất cả 0 (chưa ai vote hoặc
+  // bị downvote triệt tiêu hết) → quay đều toàn bộ.
+  const qualified = items.filter(r => manaOf(r) > 0)
   const pool = qualified.length > 0 ? qualified : items
 
   const [phase, setPhase] = useState<'idle' | 'spinning' | 'done'>('idle')
@@ -611,7 +644,7 @@ function SpinWheelModal({
 
   function spin() {
     if (pool.length === 0) return
-    const winnerItem = pickWeighted(pool)
+    const winnerItem = pickWeighted(pool, manaOf)
     setPhase('spinning')
     setWinner(null)
     setSaveError('')
@@ -640,7 +673,7 @@ function SpinWheelModal({
     timerRef.current = window.setTimeout(tick, delay)
   }
 
-  const totalScore = pool.reduce((s, r) => s + scoreOf(r), 0)
+  const totalMana = Math.round(pool.reduce((s, r) => s + manaOf(r), 0))
 
   return (
     <div
@@ -700,8 +733,8 @@ function SpinWheelModal({
 
               <p className="mt-3 text-center text-xs text-slate-400 dark:text-slate-500">
                 {qualified.length > 0
-                  ? `${pool.length} quán · ${totalScore} vé — tỷ lệ theo số vé`
-                  : `${pool.length} quán · không ai có điểm — quay đều`}
+                  ? `${pool.length} quán · ${totalMana} mana — tỷ lệ theo mana`
+                  : `${pool.length} quán · không ai có mana — quay đều`}
               </p>
 
               {phase === 'done' && winner && (
@@ -753,33 +786,57 @@ function SpinWheelModal({
   )
 }
 
-// ─── Info modal (giải thích weighted random) ──────────────────────────────────
+// ─── Info modal (giải thích hệ thống mana + weighted random) ──────────────────
 
-function InfoModal({ items, upvoteLimit, onClose }: { items: RestaurantWithVotes[]; upvoteLimit: number | null; onClose: () => void }) {
-  // Sort vé desc → up desc → tên asc. Hiện tất cả quán có vote để tránh
-  // dữ liệu minh hoạ lệch với thực tế (không slice).
-  const realData = items
-    .filter(r => r.voters.length > 0 || r.downvoters.length > 0)
-    .map(r => ({ name: r.name, up: r.voters.length, down: r.downvoters.length }))
-    .sort((a, b) => {
-      const ta = Math.max(0, a.up - a.down)
-      const tb = Math.max(0, b.up - b.down)
-      if (tb !== ta) return tb - ta
-      if (b.up !== a.up) return b.up - a.up
-      return a.name.localeCompare(b.name, 'vi')
+function InfoModal({
+  items,
+  manaOf,
+  upvoteMana,
+  downvoteMana,
+  onClose,
+}: {
+  items: RestaurantWithVotes[]
+  manaOf: ManaFn
+  upvoteMana: number
+  downvoteMana: number
+  onClose: () => void
+}) {
+  const hasReal = items.some(r => r.voters.length > 0 || r.downvoters.length > 0)
+
+  // Tính mana cho từng quán — real dùng manaOf, demo tự tính với budget hiện tại.
+  let rows: Array<{ name: string; up: number; down: number; mana: number }>
+  if (hasReal) {
+    rows = items
+      .filter(r => r.voters.length > 0 || r.downvoters.length > 0)
+      .map(r => ({
+        name: r.name,
+        up: r.voters.length,
+        down: r.downvoters.length,
+        mana: manaOf(r),
+      }))
+  } else {
+    const demoItems = [
+      { name: 'Quán A', voters: ['Alice', 'Bob', 'Charlie'], downvoters: [] as string[] },
+      { name: 'Quán B', voters: ['Alice', 'Charlie'], downvoters: [] as string[] },
+      { name: 'Quán C', voters: ['Alice'], downvoters: ['Charlie'] },
+    ]
+    const upCount = new Map<string, number>()
+    const downCount = new Map<string, number>()
+    for (const r of demoItems) {
+      for (const v of r.voters) upCount.set(v, (upCount.get(v) ?? 0) + 1)
+      for (const v of r.downvoters) downCount.set(v, (downCount.get(v) ?? 0) + 1)
+    }
+    rows = demoItems.map(r => {
+      let up = 0, down = 0
+      for (const v of r.voters) up += upvoteMana / (upCount.get(v) || 1)
+      for (const v of r.downvoters) down += downvoteMana / (downCount.get(v) || 1)
+      return { name: r.name, up: r.voters.length, down: r.downvoters.length, mana: Math.max(0, up - down) }
     })
+  }
 
-  const hasReal = realData.length > 0
-  const demo = hasReal
-    ? realData
-    : [
-        { name: 'Phúc Lộc Thọ', up: 3, down: 0 },
-        { name: 'Hạ Long', up: 2, down: 1 },
-        { name: 'Bún Bò',  up: 1, down: 2 },
-      ]
-
-  const rows = demo.map(x => ({ ...x, tickets: Math.max(0, x.up - x.down) }))
-  const total = rows.reduce((s, x) => s + x.tickets, 0)
+  rows.sort((a, b) => b.mana - a.mana)
+  const totalMana = rows.reduce((s, x) => s + x.mana, 0)
+  const maxMana = Math.max(1, ...rows.map(r => r.mana))
 
   return (
     <div
@@ -807,85 +864,118 @@ function InfoModal({ items, upvoteLimit, onClose }: { items: RestaurantWithVotes
         </div>
 
         <div className="p-4 space-y-5 text-sm text-slate-600 dark:text-slate-300">
-          {/* Step 1 — formula */}
+          {/* Step 1 — budget */}
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className="flex-shrink-0 w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 text-xs font-bold flex items-center justify-center">1</span>
-              <p className="font-semibold text-slate-800 dark:text-slate-100">Mỗi quán có "điểm vé"</p>
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Mỗi người có ngân sách mana / ngày</p>
             </div>
-            <div className="flex items-center justify-center gap-3 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/50 font-mono text-sm">
-              <span>vé</span>
-              <span className="text-slate-400">=</span>
-              <span>max(0,</span>
-              <span className="inline-flex items-center gap-0.5 text-teal-600 dark:text-teal-400 font-bold">
-                <ArrowUp className="w-3.5 h-3.5" />up
-              </span>
-              <span className="text-slate-400">−</span>
-              <span className="inline-flex items-center gap-0.5 text-rose-500 font-bold">
-                <ArrowDown className="w-3.5 h-3.5" />down
-              </span>
-              <span>)</span>
-            </div>
-          </div>
-
-          {/* Step 2 — tickets visualization */}
-          <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 text-xs font-bold flex items-center justify-center">2</span>
-              <p className="font-semibold text-slate-800 dark:text-slate-100">Tất cả vé đổ vào một "thùng"</p>
-            </div>
-            <div className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40">
-              {rows.map(x => (
-                <div key={x.name} className="flex items-center gap-2 text-xs">
-                  <div className="w-24 min-w-0">
-                    <p className="truncate font-semibold text-slate-700 dark:text-slate-200">{x.name}</p>
-                    <p className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
-                      <span className="text-teal-600 dark:text-teal-400">↑{x.up}</span>
-                      <span className="mx-0.5">·</span>
-                      <span className="text-rose-500">↓{x.down}</span>
-                    </p>
-                  </div>
-                  <div className="flex-1 flex items-center flex-wrap gap-0.5 min-h-[20px]">
-                    {x.tickets > 0 ? (
-                      Array.from({ length: x.tickets }, (_, i) => (
-                        <span
-                          key={i}
-                          aria-hidden="true"
-                          className="w-4 h-4 rounded bg-gradient-to-br from-teal-400 to-teal-500 shadow-sm shadow-teal-200 dark:shadow-teal-900"
-                        />
-                      ))
-                    ) : (
-                      <span className="text-[10px] italic text-slate-400 dark:text-slate-500">bị loại</span>
-                    )}
-                  </div>
-                  <span className={`text-xs font-bold tabular-nums w-12 text-right ${x.tickets > 0 ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'}`}>
-                    {x.tickets} vé
-                  </span>
-                </div>
-              ))}
-              <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-600 flex items-center justify-between text-xs">
-                <span className="font-semibold text-slate-600 dark:text-slate-300">Thùng vé</span>
-                <span className="font-bold tabular-nums text-teal-600 dark:text-teal-400">{total} vé</span>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="p-3 rounded-xl bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-800/40 text-center">
+                <p className="text-[10px] uppercase tracking-widest font-bold text-teal-600 dark:text-teal-400 flex items-center justify-center gap-0.5">
+                  <ArrowUp className="w-3 h-3" />upvote
+                </p>
+                <p className="text-xl font-extrabold text-teal-700 dark:text-teal-300 tabular-nums mt-0.5">{upvoteMana}</p>
+                <p className="text-[10px] text-teal-600/70 dark:text-teal-500">mana / ngày</p>
+              </div>
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-800/40 text-center">
+                <p className="text-[10px] uppercase tracking-widest font-bold text-rose-600 dark:text-rose-400 flex items-center justify-center gap-0.5">
+                  <ArrowDown className="w-3 h-3" />downvote
+                </p>
+                <p className="text-xl font-extrabold text-rose-700 dark:text-rose-300 tabular-nums mt-0.5">{downvoteMana}</p>
+                <p className="text-[10px] text-rose-600/70 dark:text-rose-500">mana / ngày</p>
               </div>
             </div>
           </div>
 
-          {/* Step 3 — probability bars */}
+          {/* Step 2 — dilution */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 text-xs font-bold flex items-center justify-center">2</span>
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Vote nhiều quán = chia loãng</p>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between">
+                <span>Upvote 1 quán</span>
+                <span className="font-bold tabular-nums text-teal-600 dark:text-teal-400">quán đó nhận {upvoteMana} mana</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Upvote 2 quán</span>
+                <span className="font-bold tabular-nums text-teal-600 dark:text-teal-400">mỗi quán nhận {Math.round(upvoteMana / 2)} mana</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span>Upvote 4 quán</span>
+                <span className="font-bold tabular-nums text-teal-600 dark:text-teal-400">mỗi quán nhận {Math.round(upvoteMana / 4)} mana</span>
+              </div>
+              <p className="pt-1 text-[11px] text-slate-500 dark:text-slate-400 italic">
+                → Vote rải tay = ảnh hưởng từng quán ít đi. Downvote tương tự với {downvoteMana} mana.
+              </p>
+            </div>
+            <div className="mt-2 flex items-center justify-center gap-2 p-2 rounded-lg bg-slate-50 dark:bg-slate-700/50 font-mono text-xs text-slate-600 dark:text-slate-300">
+              <span>mana_quán</span>
+              <span className="text-slate-400">=</span>
+              <span>max(0, Σ ↑mana − Σ ↓mana)</span>
+            </div>
+          </div>
+
+          {/* Step 3 — mana per restaurant */}
           <div>
             <div className="flex items-center gap-2 mb-2">
               <span className="flex-shrink-0 w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 text-xs font-bold flex items-center justify-center">3</span>
-              <p className="font-semibold text-slate-800 dark:text-slate-100">Bốc 1 vé ngẫu nhiên → quán đó thắng</p>
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Mana của từng quán</p>
             </div>
-            {total > 0 ? (
+            <div className="space-y-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40">
+              {rows.map(x => {
+                const barPct = (x.mana / maxMana) * 100
+                return (
+                  <div key={x.name} className="flex items-center gap-2 text-xs">
+                    <div className="w-24 min-w-0">
+                      <p className="truncate font-semibold text-slate-700 dark:text-slate-200">{x.name}</p>
+                      <p className="text-[10px] tabular-nums text-slate-400 dark:text-slate-500">
+                        <span className="text-teal-600 dark:text-teal-400">↑{x.up}</span>
+                        <span className="mx-0.5">·</span>
+                        <span className="text-rose-500">↓{x.down}</span>
+                      </p>
+                    </div>
+                    <div className="flex-1 h-5 rounded-full bg-white dark:bg-slate-800 overflow-hidden border border-slate-200 dark:border-slate-600">
+                      {x.mana > 0 ? (
+                        <div
+                          className="h-full bg-gradient-to-r from-teal-400 to-teal-500"
+                          style={{ width: `${barPct}%` }}
+                        />
+                      ) : (
+                        <div className="h-full flex items-center justify-center text-[10px] italic text-slate-400">loại</div>
+                      )}
+                    </div>
+                    <span className={`text-xs font-bold tabular-nums w-14 text-right ${x.mana > 0 ? 'text-slate-700 dark:text-slate-200' : 'text-slate-400'}`}>
+                      {Math.round(x.mana)} mana
+                    </span>
+                  </div>
+                )
+              })}
+              <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-600 flex items-center justify-between text-xs">
+                <span className="font-semibold text-slate-600 dark:text-slate-300">Tổng thùng</span>
+                <span className="font-bold tabular-nums text-teal-600 dark:text-teal-400">{Math.round(totalMana)} mana</span>
+              </div>
+            </div>
+          </div>
+
+          {/* Step 4 — probability */}
+          <div>
+            <div className="flex items-center gap-2 mb-2">
+              <span className="flex-shrink-0 w-6 h-6 rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-700 dark:text-teal-300 text-xs font-bold flex items-center justify-center">4</span>
+              <p className="font-semibold text-slate-800 dark:text-slate-100">Random bốc mana → quán đó thắng</p>
+            </div>
+            {totalMana > 0 ? (
               <div className="space-y-1.5 p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40">
-                {rows.filter(x => x.tickets > 0).map(x => {
-                  const pct = Math.round((x.tickets / total) * 100)
+                {rows.filter(x => x.mana > 0).map(x => {
+                  const pct = Math.round((x.mana / totalMana) * 100)
                   return (
                     <div key={x.name} className="flex items-center gap-2 text-xs">
                       <span className="w-24 truncate text-slate-700 dark:text-slate-200">{x.name}</span>
                       <div className="flex-1 h-5 rounded-full bg-white dark:bg-slate-800 overflow-hidden border border-slate-200 dark:border-slate-600">
                         <div
-                          className="h-full bg-gradient-to-r from-teal-400 to-teal-500 flex items-center justify-end pr-1.5"
+                          className="h-full bg-gradient-to-r from-fuchsia-400 to-pink-500 flex items-center justify-end pr-1.5"
                           style={{ width: `${pct}%` }}
                         >
                           {pct >= 20 && <span className="text-[10px] font-bold text-white">{pct}%</span>}
@@ -898,7 +988,7 @@ function InfoModal({ items, upvoteLimit, onClose }: { items: RestaurantWithVotes
               </div>
             ) : (
               <p className="p-3 rounded-xl bg-slate-50 dark:bg-slate-700/40 text-xs text-slate-500 dark:text-slate-400 text-center">
-                Không có vé nào → quay đều toàn bộ danh sách.
+                Không có mana nào → quay đều toàn bộ danh sách.
               </p>
             )}
           </div>
@@ -907,19 +997,15 @@ function InfoModal({ items, upvoteLimit, onClose }: { items: RestaurantWithVotes
           <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-800/40">
             <p className="text-xs font-semibold text-amber-800 dark:text-amber-300 mb-1">Luật vote</p>
             <ul className="text-xs text-amber-700 dark:text-amber-400 space-y-0.5 list-disc list-inside">
-              <li>
-                Upvote: {upvoteLimit === null
-                  ? 'nhiều quán tuỳ ý, mỗi quán 1 lần / ngày.'
-                  : <>tối đa <b>{upvoteLimit} quán / ngày</b> cho mỗi người.</>
-                }
-              </li>
-              <li>Downvote: <b>chỉ 1 quán / ngày</b> — bấm sang quán khác sẽ chuyển.</li>
+              <li>Không giới hạn số quán vote — nhưng vote nhiều = mana loãng đều.</li>
+              <li>Mỗi quán chỉ 1 upvote + 1 downvote từ mỗi người / ngày.</li>
+              <li>Nếu không có mana nào (chưa vote hoặc down triệt tiêu hết) → quay đều.</li>
               <li>Kết quả quay lưu theo ngày, mọi người cùng thấy một kết quả.</li>
             </ul>
           </div>
 
           <p className="text-[11px] text-center text-slate-400 dark:text-slate-500 italic">
-            {hasReal ? 'Dữ liệu minh hoạ lấy từ vote hôm nay.' : 'Dữ liệu minh hoạ là ví dụ — khi có vote thật, chỗ này hiện dữ liệu hôm nay.'}
+            {hasReal ? 'Dữ liệu minh hoạ lấy từ vote hôm nay.' : 'Ví dụ: Alice vote 3 quán, Bob vote 1 quán, Charlie vote 2 + down 1.'}
           </p>
         </div>
       </div>

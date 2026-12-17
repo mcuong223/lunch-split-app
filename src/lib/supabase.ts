@@ -238,28 +238,26 @@ export async function removeRestaurantVote(
   if (error) throw error
 }
 
-export async function setRestaurantDownvote(
+export async function addRestaurantDownvote(
   restaurantId: string,
   voterName: string,
   voteDate: string
 ): Promise<void> {
-  // PK = (voter_name, vote_date) — upsert tự động chuyển downvote sang quán khác.
   const { error } = await supabase
     .from('restaurant_downvotes')
-    .upsert(
-      { voter_name: voterName, vote_date: voteDate, restaurant_id: restaurantId },
-      { onConflict: 'voter_name,vote_date' }
-    )
-  if (error) throw error
+    .insert({ restaurant_id: restaurantId, voter_name: voterName, vote_date: voteDate })
+  if (error && error.code !== '23505') throw error  // ignore duplicate
 }
 
 export async function removeRestaurantDownvote(
+  restaurantId: string,
   voterName: string,
   voteDate: string
 ): Promise<void> {
   const { error } = await supabase
     .from('restaurant_downvotes')
     .delete()
+    .eq('restaurant_id', restaurantId)
     .eq('voter_name', voterName)
     .eq('vote_date', voteDate)
   if (error) throw error

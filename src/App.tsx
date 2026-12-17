@@ -16,7 +16,7 @@ import { useDebtSummary } from './hooks/useDebtSummary'
 import { useMemberSpending } from './hooks/useMemberSpending'
 import { useDarkMode } from './hooks/useDarkMode'
 import { useIdentity } from './hooks/useIdentity'
-import { useUpvoteLimit } from './hooks/useAppSettings'
+import { useManaBudgets } from './hooks/useAppSettings'
 import { primeMemberCache } from './components/MemberName'
 import SeasonDecor from './components/SeasonDecor'
 import { useSeason } from './hooks/useSeason'
@@ -44,7 +44,7 @@ export default function App() {
   useEffect(() => { primeMemberCache(members) }, [members])
   const { groups: debtGroups, loading: debtLoading } = useDebtSummary(debtKey)
   const { entries: spending } = useMemberSpending(mealAddedKey)
-  const { limit: upvoteLimit, refetch: refetchUpvoteLimit } = useUpvoteLimit()
+  const { upvoteMana, downvoteMana, refetch: refetchManaBudgets } = useManaBudgets()
 
   const d = new Date()
   const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -91,7 +91,7 @@ export default function App() {
           <div className="lg:flex-1 min-w-0">
             <Highlights />
             <HallOfFame groups={debtGroups} spending={spending} currentUser={currentUser} />
-            <RestaurantSpinner today={today} currentUser={currentUser} upvoteLimit={upvoteLimit} />
+            <RestaurantSpinner today={today} currentUser={currentUser} upvoteMana={upvoteMana} downvoteMana={downvoteMana} />
             <TodaySection
               today={today}
               members={members}
@@ -147,9 +147,10 @@ export default function App() {
 
       {showSettings && (
         <SettingsScreen
-          upvoteLimit={upvoteLimit}
+          upvoteMana={upvoteMana}
+          downvoteMana={downvoteMana}
           onClose={() => setShowSettings(false)}
-          onChanged={refetchUpvoteLimit}
+          onChanged={refetchManaBudgets}
         />
       )}
     </div>
