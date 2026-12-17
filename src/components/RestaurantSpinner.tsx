@@ -27,29 +27,40 @@ interface Props {
 
 const inputCls = 'w-full border-2 border-slate-100 dark:border-slate-600 hover:border-teal-200 dark:hover:border-teal-600 focus:border-teal-400 dark:focus:border-teal-500 rounded-xl px-3 py-2 text-sm text-slate-800 dark:text-slate-100 placeholder:text-slate-300 dark:placeholder:text-slate-500 bg-slate-50/50 dark:bg-slate-700/50 focus:bg-white dark:focus:bg-slate-700 transition-all duration-150 focus:outline-none'
 
-// Factory: trả về (quán) → mana của quán. Mỗi người có ngân sách mana cố định,
-// chia đều cho các quán họ vote → càng vote nhiều quán, mỗi quán nhận càng ít.
+// Factory: trả về bộ helper (manaOf, upManaOf, downManaOf) cho 1 snapshot
+// items + ngân sách. Mỗi người có ngân sách cố định, chia đều cho các quán họ
+// vote → upManaOf('Cường') = upvoteMana / tổng-số-quán-Cường-đã-up.
 // mana_quán = max(0, Σ up_mana − Σ down_mana)
 type ManaFn = (r: RestaurantWithVotes) => number
+type PerVoterManaFn = (voter: string) => number
 
-function makeManaOf(
+interface ManaHelpers {
+  manaOf: ManaFn
+  upManaOf: PerVoterManaFn
+  downManaOf: PerVoterManaFn
+}
+
+function makeManaHelpers(
   items: RestaurantWithVotes[],
   upvoteMana: number,
   downvoteMana: number
-): ManaFn {
+): ManaHelpers {
   const upCount = new Map<string, number>()
   const downCount = new Map<string, number>()
   for (const r of items) {
     for (const v of r.voters) upCount.set(v, (upCount.get(v) ?? 0) + 1)
     for (const v of r.downvoters) downCount.set(v, (downCount.get(v) ?? 0) + 1)
   }
-  return (r) => {
+  const upManaOf: PerVoterManaFn = v => upvoteMana / (upCount.get(v) || 1)
+  const downManaOf: PerVoterManaFn = v => downvoteMana / (downCount.get(v) || 1)
+  const manaOf: ManaFn = r => {
     let up = 0
-    for (const v of r.voters) up += upvoteMana / (upCount.get(v) || 1)
+    for (const v of r.voters) up += upManaOf(v)
     let down = 0
-    for (const v of r.downvoters) down += downvoteMana / (downCount.get(v) || 1)
+    for (const v of r.downvoters) down += downManaOf(v)
     return Math.max(0, up - down)
   }
+  return { manaOf, upManaOf, downManaOf }
 }
 
 // Weighted pick theo mana. Nếu tổng = 0 → bốc đều.
@@ -96,7 +107,7 @@ export default function RestaurantSpinner({ today, currentUser, upvoteMana, down
     setSpinOpen(true)
   }
 
-  const manaOf = makeManaOf(items, upvoteMana, downvoteMana)
+  const { manaOf, upManaOf, downManaOf } = makeManaHelpers(items, upvoteMana, downvoteMana)
 
   // Sort: mana desc → upvotes desc → name asc
   const sorted = [...items].sort((a, b) => {
@@ -288,6 +299,8 @@ export default function RestaurantSpinner({ today, currentUser, upvoteMana, down
                   key={r.id}
                   restaurant={r}
                   mana={manaOf(r)}
+                  upManaOf={upManaOf}
+                  downManaOf={downManaOf}
                   currentUser={currentUser}
                   editing={editingId === r.id}
                   onToggleVote={() => toggleVote(r)}
@@ -351,6 +364,8 @@ export default function RestaurantSpinner({ today, currentUser, upvoteMana, down
 interface RowProps {
   restaurant: RestaurantWithVotes
   mana: number
+  upManaOf: PerVoterManaFn
+  downManaOf: PerVoterManaFn
   currentUser: string
   editing: boolean
   onToggleVote: () => void
@@ -361,7 +376,7 @@ interface RowProps {
   onDeleted: () => void
 }
 
-function RestaurantRow({ restaurant, mana, currentUser, editing, onToggleVote, onToggleDownvote, onStartEdit, onCancelEdit, onSaved, onDeleted }: RowProps) {
+function RestaurantRow({ restaurant, mana, upManaOf, downManaOf, currentUser, editing, onToggleVote, onToggleDownvote, onStartEdit, onCancelEdit, onSaved, onDeleted }: RowProps) {
   const [deleting, setDeleting] = useState(false)
   const voted = Boolean(currentUser) && restaurant.voters.includes(currentUser)
   const downvoted = Boolean(currentUser) && restaurant.downvoters.includes(currentUser)
@@ -439,32 +454,42 @@ function RestaurantRow({ restaurant, mana, currentUser, editing, onToggleVote, o
         )}
         {(upCount > 0 || downCount > 0) && (
           <div className="mt-1 flex flex-wrap gap-1">
-            {restaurant.voters.map(v => (
-              <span
-                key={`up-${v}`}
-                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5
-                  ${v === currentUser
-                    ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
-                    : 'bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400'
-                  }`}
-              >
-                <ArrowUp className="w-2.5 h-2.5" />
-                {v}
-              </span>
-            ))}
-            {restaurant.downvoters.map(v => (
-              <span
-                key={`down-${v}`}
-                className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5
-                  ${v === currentUser
-                    ? 'bg-rose-200 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200'
-                    : 'bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400'
-                  }`}
-              >
-                <ArrowDown className="w-2.5 h-2.5" />
-                {v}
-              </span>
-            ))}
+            {restaurant.voters.map(v => {
+              const m = Math.round(upManaOf(v))
+              return (
+                <span
+                  key={`up-${v}`}
+                  title={`${v} đóng góp ${m} mana upvote cho quán này`}
+                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5
+                    ${v === currentUser
+                      ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
+                      : 'bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400'
+                    }`}
+                >
+                  <ArrowUp className="w-2.5 h-2.5" />
+                  {v}
+                  <span className="ml-0.5 tabular-nums opacity-70">+{m}</span>
+                </span>
+              )
+            })}
+            {restaurant.downvoters.map(v => {
+              const m = Math.round(downManaOf(v))
+              return (
+                <span
+                  key={`down-${v}`}
+                  title={`${v} trừ ${m} mana downvote khỏi quán này`}
+                  className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full inline-flex items-center gap-0.5
+                    ${v === currentUser
+                      ? 'bg-rose-200 dark:bg-rose-900/60 text-rose-800 dark:text-rose-200'
+                      : 'bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400'
+                    }`}
+                >
+                  <ArrowDown className="w-2.5 h-2.5" />
+                  {v}
+                  <span className="ml-0.5 tabular-nums opacity-70">−{m}</span>
+                </span>
+              )
+            })}
           </div>
         )}
       </div>
